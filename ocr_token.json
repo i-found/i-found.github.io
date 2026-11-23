@@ -1,7 +1,7 @@
 {
- "token": "24.92523d68b76dec2d3da348af8a5f3a86.2592000.1796664265.282335-123996927",
- "issued_at": 1794072265,
- "expires_at": 1796664265,
- "expires_readable": "2026-12-07 17:24",
+ "token": "24.c962be0fb25b282fb71af60a01f25758.2592000.1798033910.282335-123996927",
+ "issued_at": 1795441910,
+ "expires_at": 1798033910,
+ "expires_readable": "2026-12-23 13:51",
  "note": "百度 OCR access_token，只用于识别记录图片里的文字；过期后重跑 _refresh_ocr_token.py"
 }
