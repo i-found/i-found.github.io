@@ -46,6 +46,23 @@ CFG = TransferConfig(
 )
 
 
+CTYPE_MAP = {
+    '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
+    '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+    '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
+}
+
+
+def ctype_for(path):
+    return CTYPE_MAP.get(os.path.splitext(path)[1].lower(), 'application/octet-stream')
+
+
+def key_for(path):
+    """桶内 key 与仓库内相对路径保持一致（vid/x.mp4、Albums/others/x.m4a）。"""
+    rel = os.path.relpath(os.path.abspath(path), w.ROOT).replace('\\', '/')
+    return os.path.basename(path) if rel.startswith('..') else rel
+
+
 def remote_size(key):
     try:
         h = s3.head_object(Bucket=BUCKET, Key=key)
@@ -57,7 +74,7 @@ def remote_size(key):
         raise
 
 
-def upload_one(path, key):
+def upload_one(path, key, ctype='application/octet-stream'):
     size = os.path.getsize(path)
     t0 = time.time()
     last = [0.0]
@@ -71,7 +88,7 @@ def upload_one(path, key):
 
     try:
         s3.upload_file(path, BUCKET, key, Config=CFG, Callback=cb,
-                       ExtraArgs={'ContentType': 'video/mp4'})
+                       ExtraArgs={'ContentType': ctype})
     except Exception as e:
         print('  %-34s FAIL %s' % (key, e), flush=True)
         return False
@@ -94,8 +111,7 @@ def main():
             p = a.replace('\\', '/')
             if not os.path.isabs(p):
                 p = os.path.join(os.getcwd(), p)
-            name = os.path.basename(p)
-            targets.append((p, 'vid/' + name))
+            targets.append((p, key_for(p)))
     else:
         for fn in sorted(os.listdir('vid')):
             if not fn.lower().endswith('.mp4'):
@@ -122,7 +138,7 @@ def main():
 
     bad = 0
     for p, k, ls, rs in todo:
-        if not upload_one(p, k):
+        if not upload_one(p, k, ctype_for(p)):
             bad += 1
     print('\n完成：成功 %d，失败 %d' % (len(todo) - bad, bad))
     return 1 if bad else 0

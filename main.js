@@ -18,6 +18,8 @@ var mePlayer34 = mePlayer17;
 var mePlayer35 = mePlayer17;
 var mePlayer36 = mePlayer17;
 var mePlayer37 = mePlayer17;
+var mePlayer38 = mePlayer17;
+var mePlayer39 = mePlayer17;
 
 
 mePlayer({
@@ -604,6 +606,34 @@ mePlayer37({
     lrc: ''
   },
   target: '.detailMusic17',
+  autoplay: false
+})
+
+mePlayer38({
+  theme: 'mini',
+  music: {
+    src: 'https://media.meimei.qzz.io/Albums/others/富士山下.m4a',
+    title: '富士山下',
+    author: '陈奕迅',
+    loop: true,
+    cover: './img/covers/富士山下-cover.jpg',
+    lrc: ''
+  },
+  target: '.music20',
+  autoplay: false
+})
+
+mePlayer39({
+  theme: 'mini',
+  music: {
+    src: 'https://media.meimei.qzz.io/Albums/others/富士山下.m4a',
+    title: '富士山下',
+    author: '陈奕迅',
+    loop: true,
+    cover: './img/covers/富士山下-cover.jpg',
+    lrc: ''
+  },
+  target: '.detailMusic18',
   autoplay: false
 })
 
