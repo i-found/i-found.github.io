@@ -612,7 +612,7 @@ mePlayer37({
 mePlayer38({
   theme: 'mini',
   music: {
-    src: 'https://media.meimei.qzz.io/Albums/others/富士山下.m4a',
+    src: 'https://media.meimei.qzz.io/Albums/others/富士山下.m4a?v=1',
     title: '富士山下',
     author: '陈奕迅',
     loop: true,
@@ -626,7 +626,7 @@ mePlayer38({
 mePlayer39({
   theme: 'mini',
   music: {
-    src: 'https://media.meimei.qzz.io/Albums/others/富士山下.m4a',
+    src: 'https://media.meimei.qzz.io/Albums/others/富士山下.m4a?v=1',
     title: '富士山下',
     author: '陈奕迅',
     loop: true,
