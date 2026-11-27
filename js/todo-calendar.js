@@ -23,6 +23,7 @@
   var dayKey = '';                   /* 计划卡正在编辑的日期 */
   var pushTimer = null;
   var lastPull = 0;                  /* 上次拉取时间，回到前台时按需再拉 */
+  var pullFailOnce = false;          /* 同步失败只弹一次提示，别反复打扰 */
 
   /* ---------- 数据 ---------- */
   /* 一天的数据统一成 { items, at, del }：老版本存的是裸数组，at 记 0，
@@ -134,7 +135,8 @@
     if (!token) { setSync('', '仅保存在本机浏览器'); return; }
     lastPull = Date.now();
     setSync('busy', '正在同步…');
-    fetch(API_BASE + API_PATH, { headers: { 'X-Records-Key': token }, cache: 'no-store' })
+    /* 防缓存用时间戳参数，不用 cache:'no-store'：后者在部分手机浏览器上会让带自定义头的 GET 直接失败 */
+    fetch(API_BASE + API_PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
       .then(function(r) {
         if (r.status === 401) throw { unauthorized: true };
         if (!r.ok) throw { http: r.status };
@@ -169,10 +171,18 @@
         if (needPush) push();
       })
       .catch(function(err) {
-        if (err && err.unauthorized) setSync('warn', '密钥不正确，只保存在本机');
-        else if (err && err.http) setSync('warn', '云端报错 ' + err.http + '，只保存在本机');
-        else if (err && err.parse) setSync('warn', '云端返回格式异常');
-        else setSync('warn', '连不上云端，只保存在本机');
+        /* 密钥里混进空格、换行、中文（复制时很常见）会让浏览器直接拒绝发请求，
+           表现出来就是「连不上云端」，跟网络没关系，所以单独说 */
+        var badKey = /[^\x21-\x7E]/.test(token || '');
+        var reason;
+        if (err && err.unauthorized) reason = '密钥不正确，只保存在本机';
+        else if (err && err.http) reason = '云端报错 ' + err.http + '，只保存在本机';
+        else if (err && err.parse) reason = '云端返回格式异常';
+        else if (badKey) reason = '密钥里有空格或中文，去记录页重填';
+        else reason = '连不上云端，只保存在本机' + (err && err.message ? '（' + String(err.message).slice(0, 30) + '）' : '');
+        setSync('warn', reason);
+        /* 卡片底下那行小字太小，第一次出问题弹一次，免得看不见 */
+        if (!pullFailOnce) { pullFailOnce = true; toast('日历同步失败：' + reason); }
       });
   }
 
