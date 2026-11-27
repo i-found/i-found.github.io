@@ -3070,7 +3070,8 @@ li.search { position: relative; }
       });
     }).catch(function(err) {
       syncFeedbackMsg('error', '连接失败：' + (err.message || err));
-      setToken('');
+      /* 这里不要把密钥抹掉：网络抖动、403、超时都可能走到这，
+         抹掉之后用户每次都得重新粘贴，还查不出原因 */
       updateSyncUI();
     });
   });

@@ -8,79 +8,108 @@
   body { margin:0; padding:16px; background:#FAFAFA; color:#222;
          font:14px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
   h1 { font-size:16px; font-weight:600; margin:0 0 4px; }
-  .tip { font-size:12px; color:#888; margin:0 0 14px; }
+  .tip { font-size:12px; color:#888; margin:0 0 12px; }
+  #key { width:100%; box-sizing:border-box; padding:10px 12px; font-size:14px;
+         border:1px solid #DDD; border-radius:8px; background:#fff; }
+  #run { margin:10px 0 16px; width:100%; padding:11px; border:0; border-radius:8px;
+         background:#FF6B81; color:#fff; font-size:14px; font-weight:600; }
+  #run[disabled] { opacity:.6; }
   .row { background:#fff; border-radius:8px; padding:10px 12px; margin-bottom:8px;
          box-shadow:0 1px 3px rgba(0,0,0,.06); }
   .k { font-weight:600; font-size:13px; }
   .ok { color:#27AE60; }
   .bad { color:#E74C3C; }
+  .mid { color:#F39C12; }
   pre { margin:6px 0 0; white-space:pre-wrap; word-break:break-all;
         font-size:12px; color:#666; font-family:ui-monospace, Menlo, monospace; }
 </style>
 </head>
 <body>
 <h1>日历同步诊断</h1>
-<p class="tip">四种方式各请求一次云端，看是哪一层被拦。测完可以删掉这个页面。</p>
+<p class="tip">把你同步用的密钥粘进去，点按钮。只显示结果，不保存、不上传。</p>
+<input id="key" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="粘贴同步密钥">
+<button id="run" type="button">开始测试</button>
 <div id="list"></div>
 <script>
 (function () {
-  var KEY = 'suihe_records_key';
   var BASE = 'https://meimei.qzz.io';
   var PATH = '/api/todos';
-  var token = localStorage.getItem(KEY) || '';
+  var keyEl = document.getElementById('key');
+  var runEl = document.getElementById('run');
   var list = document.getElementById('list');
 
-  function row(name, ok, detail) {
+  keyEl.value = localStorage.getItem('suihe_records_key') || '';
+
+  function row(name, kind, detail) {
     var d = document.createElement('div');
     d.className = 'row';
     var head = document.createElement('div');
     head.className = 'k';
-    head.innerHTML = name + '：<span class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? '通过' : '失败') + '</span>';
+    var label = kind === 'ok' ? '通过' : (kind === 'mid' ? '到达但被拒' : '失败');
+    head.innerHTML = name + '：<span class="' + kind + '">' + label + '</span>';
     var pre = document.createElement('pre');
     pre.textContent = detail;
     d.appendChild(head);
     d.appendChild(pre);
     list.appendChild(d);
   }
-  function msg(e) {
-    var m = String((e && e.message) || e || '未知');
-    return m.slice(0, 120);
+  function errMsg(e) { return String((e && e.message) || e || '未知').slice(0, 120); }
+
+  /* 401 = 请求确实到了服务器，但这个密钥不被认可；200 = 密钥有效 */
+  function judge(status) { return status === 401 ? 'mid' : (status >= 200 && status < 400 ? 'ok' : 'bad'); }
+  function explain(status) {
+    if (status === 401) return '401 密钥被服务端拒绝（请求已到达）';
+    if (status >= 200 && status < 400) return status + ' 密钥有效，服务器正常返回';
+    return status + ' 服务端异常';
   }
 
-  row('环境', !!token,
-    '页面地址 = ' + location.origin + '\n' +
-    '密钥长度 = ' + token.length + '\n' +
-    '密钥全是可见 ASCII = ' + /^[\x21-\x7E]*$/.test(token) + '\n' +
-    'UA = ' + navigator.userAgent);
+  function test(token) {
+    list.innerHTML = '';
+    row('本次使用的密钥', token ? 'ok' : 'bad',
+      '长度 = ' + token.length + '\n全是可见 ASCII = ' + /^[\x21-\x7E]*$/.test(token) +
+      (token ? '' : '\n（空密钥只会得到 401，测不出问题，请先粘贴）'));
 
-  /* 1. 完全照抄 Safari 上能用的那个请求 */
-  fetch(BASE + PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
-    .then(function (r) { row('① fetch + 密钥头 + 时间戳', true, 'HTTP ' + r.status + '（401 表示请求到达了服务器）'); })
-    .catch(function (e) { row('① fetch + 密钥头 + 时间戳', false, msg(e)); });
+    /* ① 和主站完全相同的写法：fetch + 密钥头 + 时间戳 */
+    fetch(BASE + PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          row('① fetch + 密钥头', judge(r.status), explain(r.status) + '\n' + t.slice(0, 120));
+        });
+      })
+      .catch(function (e) { row('① fetch + 密钥头', 'bad', errMsg(e)); });
 
-  /* 2. 不带自定义头：等价于地址栏直接打开 */
-  fetch(BASE + PATH)
-    .then(function (r) { row('② fetch 不带任何头', true, 'HTTP ' + r.status); })
-    .catch(function (e) { row('② fetch 不带任何头', false, msg(e)); });
+    /* ② 不带密钥头：只看网络通不通 */
+    fetch(BASE + PATH)
+      .then(function (r) { row('② fetch 不带密钥头', 'ok', 'HTTP ' + r.status + '（能到达服务器）'); })
+      .catch(function (e) { row('② fetch 不带密钥头', 'bad', errMsg(e)); });
 
-  /* 3. 取相对路径，排除是否被定成跨域 */
-  fetch(PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
-    .then(function (r) { row('③ fetch 相对路径 + 密钥头', true, 'HTTP ' + r.status); })
-    .catch(function (e) { row('③ fetch 相对路径 + 密钥头', false, msg(e)); });
+    /* ③ XHR：绕开 fetch */
+    (function () {
+      var x = new XMLHttpRequest();
+      var done = false;
+      function fin(kind, detail) { if (!done) { done = true; row('③ XHR + 密钥头', kind, detail); } }
+      x.open('GET', BASE + PATH + '?_=' + Date.now(), true);
+      x.setRequestHeader('X-Records-Key', token);
+      x.timeout = 20000;
+      x.onload = function () { fin(judge(x.status), explain(x.status) + '\n' + String(x.responseText || '').slice(0, 120)); };
+      x.onerror = function () { fin('bad', '网络错误：请求没发出去，或被中途断开'); };
+      x.ontimeout = function () { fin('bad', '超时（20 秒无响应）'); };
+      try { x.send(); } catch (e) { fin('bad', errMsg(e)); }
+    })();
 
-  /* 4. XHR，绕开 fetch 这一层 */
-  (function () {
-    var x = new XMLHttpRequest();
-    var done = false;
-    function finish(ok, detail) { if (!done) { done = true; row('④ XHR + 密钥头', ok, detail); } }
-    x.open('GET', BASE + PATH + '?_=' + Date.now(), true);
-    x.setRequestHeader('X-Records-Key', token);
-    x.timeout = 20000;
-    x.onload = function () { finish(true, 'HTTP ' + x.status + '（401 表示请求到达了服务器）'); };
-    x.onerror = function () { finish(false, '网络错误：请求没发出去，或被中途断开'); };
-    x.ontimeout = function () { finish(false, '超时（20 秒无响应）'); };
-    try { x.send(); } catch (e) { finish(false, msg(e)); }
-  })();
+    /* ④ 密钥放 URL 参数（服务端若不支持会 401，但至少能看出是不是头的问题） */
+    fetch(BASE + PATH + '?key=' + encodeURIComponent(token))
+      .then(function (r) { row('④ 密钥放 URL 参数', judge(r.status), explain(r.status)); })
+      .catch(function (e) { row('④ 密钥放 URL 参数', 'bad', errMsg(e)); });
+  }
+
+  runEl.addEventListener('click', function () {
+    var token = keyEl.value.trim();
+    runEl.disabled = true;
+    runEl.textContent = '测试中…';
+    test(token);
+    setTimeout(function () { runEl.disabled = false; runEl.textContent = '重新测试'; }, 3000);
+  });
 })();
 </script>
 </body>
