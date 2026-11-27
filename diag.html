@@ -101,6 +101,15 @@
     fetch(BASE + PATH + '?key=' + encodeURIComponent(token))
       .then(function (r) { row('④ 密钥放 URL 参数', judge(r.status), explain(r.status)); })
       .catch(function (e) { row('④ 密钥放 URL 参数', 'bad', errMsg(e)); });
+
+    /* ⑤ 记录页走的是另一条路由，必须单独测 */
+    fetch(BASE + '/api/records?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          row('⑤ fetch /api/records + 密钥头', judge(r.status), explain(r.status) + '\n' + t.slice(0, 120));
+        });
+      })
+      .catch(function (e) { row('⑤ fetch /api/records + 密钥头', 'bad', errMsg(e)); });
   }
 
   runEl.addEventListener('click', function () {
