@@ -76,6 +76,26 @@
   0%, 100% { opacity: 1; }
   50% { opacity: .35; }
 }
+/* 状态文字：手机上点不出 title，光一个小圆点看不出是「没连上」还是「云端是空的」 */
+.todo-sync-word {
+  font-family: "PingFangSC-Regular";
+  font-size: 11px;
+  color: #B4B4B4;
+}
+.todo-sync-word.ok { color: #27AE60; }
+.todo-sync-word.warn { color: #F39C12; }
+.todo-sync-word.busy { color: #FF6B81; }
+.todo-cloud {
+  margin: 8px 0 0;
+  min-height: 14px;
+}
+.todo-panel-sync {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0 0;
+}
 
 /* 迷你月历：只放数字，今天实心粉点，有计划的日期下面一个小圆 */
 .todo-mini-head {

@@ -96,6 +96,12 @@
       nodes[i].className = 'todo-sync' + (mode ? ' ' + mode : '');
       nodes[i].title = tip || '';
     }
+    /* 手机点不出 title，状态再用一行字说一遍，不然只看见一个小圆点 */
+    var words = document.querySelectorAll('.todo-sync-word');
+    for (var j = 0; j < words.length; j++) {
+      words[j].className = 'todo-sync-word' + (mode ? ' ' + mode : '');
+      words[j].textContent = tip || '';
+    }
   }
   function pushSoon() {
     if (!getToken()) { setSync('', '仅保存在本机浏览器'); return; }
@@ -214,6 +220,7 @@
         ? '今天 ' + todayList.length + ' 项计划' + (undone ? '，' + undone + ' 项待完成……' : '，全部完成！')
         : '今天还没有计划') + '</p>'
       + '<p class="todo-preview">' + previewHtml(todayList) + '</p>'
+      + '<p class="todo-cloud"><span class="todo-sync-word"></span></p>'
       + '</div>'
       + '</div>';
     cardEl.innerHTML = html;
@@ -273,6 +280,8 @@
       + '<div>'
       + '<h2 class="todo-panel-title" id="todoTitle"></h2>'
       + '<p class="todo-panel-sub">点某一天，写当天的计划</p>'
+      + '<p class="todo-panel-sync"><span class="todo-sync-word"></span>'
+      + '<button type="button" class="todo-btn" data-act="sync">立即同步</button></p>'
       + '</div>'
       + '<div class="todo-panel-tools">'
       + '<button type="button" class="todo-btn icon" data-act="prev" aria-label="上个月">'
@@ -309,6 +318,11 @@
         else if (act === 'next') shiftMonth(1);
         else if (act === 'export') exportMarkdown();
         else if (act === 'import') pickMarkdown();
+        else if (act === 'sync') {
+          if (!getToken()) { toast('还没填密钥，先去记录页填一下'); return; }
+          pull();
+          toast('正在从云端同步…');
+        }
         else if (act === 'today') {
           var t = nowToday();
           viewYear = t.y; viewMonth = t.m;
@@ -329,6 +343,8 @@
     fullEl.hidden = false;      /* 先显示再画，否则格子量不到高度，省略号算不出来 */
     renderGrid();
     document.body.classList.add('todo-open');
+    /* 点开日历就先对一次云端：手机上刚在别处改过的计划能立刻出现 */
+    if (Date.now() - lastPull > 15000) pull();
   }
   function closeFull() {
     closeDay();
