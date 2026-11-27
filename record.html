@@ -142,10 +142,10 @@
     <script type="text/javascript" src="js/pinyin.js?v=54e83b5c"></script>
     <!-- 搜索历史：每页各存一份，面板里可单条删除、可一次清空 -->
     <script type="text/javascript" src="js/search-history.js?v=b0b61fd9"></script>
-    <link rel="stylesheet" href="./dist/meplayer.css?v=af1ac3be">
-    <link rel="stylesheet" href="main.css?v=9d556d4a">
-    <link rel="stylesheet" href="index.css?v=0180f124">
-    <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=f63b0833" />
+    <link rel="stylesheet" href="./dist/meplayer.css?v=94312007">
+    <link rel="stylesheet" href="main.css?v=4f4913e9">
+    <link rel="stylesheet" href="index.css?v=25abb1bb">
+    <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=9439042e" />
     <link rel="icon" href="./img/ico.png?v=c6aeb3b5" type="image/x-icon">
   </head>
   <body onload="showDT()">
@@ -1135,8 +1135,8 @@ li.search { position: relative; }
 </script>
 
 <!-- 音乐播放插件的js,要放在内容的后面才能生效 -->
-    <script src="./dist/meplayer.min.js?v=4991e262"></script>
-    <script src="main.js?v=b2a400e4"></script>
+    <script src="./dist/meplayer.min.js?v=e94135f0"></script>
+    <script src="main.js?v=56109cc9"></script>
 
 <!-- ========== 添加记录弹窗 ========== -->
 <div class="modal-overlay" id="recordModal">
@@ -1363,8 +1363,13 @@ li.search { position: relative; }
   }
 
   // 从云端拉取记录，并换算成页面内部格式（id 为数字，time/updatedTime 为毫秒时间戳）
+  /* 上一次拉取失败的真实原因：以前这里被「请检查密钥」一句兜底盖掉，
+     403、超时、断网在界面上全都长得一样，根本没法查 */
+  var lastLoadError = '';
+
   function loadFromD1() {
     if (!hasToken()) return Promise.resolve(null);
+    lastLoadError = '';
     showSyncStatus('同步中…', 'syncing');
     return d1API('GET', '/api/records').then(function(data) {
       var list = (data && data.records) || [];
@@ -1389,10 +1394,12 @@ li.search { position: relative; }
       if (err.status === 401) {
         setToken('');
         updateSyncUI();
+        lastLoadError = '密钥不正确';
         showSyncStatus('密钥不正确，请重新设置（本地数据不受影响）', 'error');
         return null;
       }
-      showSyncStatus('同步失败: ' + err.message + '（点这里重试）', 'error');
+      lastLoadError = (err && err.message) || '未知错误';
+      showSyncStatus('同步失败: ' + lastLoadError + '（点这里重试）', 'error');
       return null;
     });
   }
@@ -3040,8 +3047,11 @@ li.search { position: relative; }
     showSyncStatus('测试连接中…', 'syncing');
     loadFromD1().then(function(d1Records) {
       if (d1Records === null) {
-        /* 连接失败：只提示，弹窗留着，方便改密钥直接重试 */
-        syncFeedbackMsg('error', '连接失败，请检查密钥后重试');
+        /* 连接失败：只提示，弹窗留着，方便改密钥直接重试。
+           原因照实说，「请检查密钥」只留给真正的 401 */
+        syncFeedbackMsg('error', lastLoadError === '密钥不正确'
+          ? '连接失败，请检查密钥后重试'
+          : '连接失败：' + (lastLoadError || '未知错误'));
         return;
       }
       var localBefore = records.slice();
