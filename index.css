@@ -894,6 +894,12 @@ border-radius: 10px;
 
 }
 
+/* 底部波浪：小屏样式表把 .doc 定成 898×640，会把 canvas 撑成八百多高、宽出容器，波浪就不居中了 */
+.footer-Bar .doc{
+  width: 100%;
+  height: 100%;
+}
+
 .doc--bg2{
 
 }
