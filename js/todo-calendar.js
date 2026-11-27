@@ -119,12 +119,13 @@
       body: JSON.stringify({ todos: data })
     }).then(function(r) {
       if (r.status === 401) throw { unauthorized: true };
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) throw { http: r.status };
       setSync('ok', '已备份到云端');
       return true;
     }).catch(function(err) {
       if (err && err.unauthorized) setSync('warn', '密钥不正确，只保存在本机');
-      else setSync('warn', '云端暂不可用，已保存在本机');
+      else if (err && err.http) setSync('warn', '备份失败 ' + err.http + '，只保存在本机');
+      else setSync('warn', '连不上云端，只保存在本机');
       return false;
     });
   }
@@ -136,8 +137,10 @@
     fetch(API_BASE + API_PATH, { headers: { 'X-Records-Key': token }, cache: 'no-store' })
       .then(function(r) {
         if (r.status === 401) throw { unauthorized: true };
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
+        if (!r.ok) throw { http: r.status };
+        return r.text().then(function(txt) {
+          try { return JSON.parse(txt); } catch (e) { throw { parse: true }; }
+        });
       })
       .then(function(d) {
         var cloud = (d && d.todos) || {};
@@ -167,7 +170,9 @@
       })
       .catch(function(err) {
         if (err && err.unauthorized) setSync('warn', '密钥不正确，只保存在本机');
-        else setSync('warn', '云端暂不可用，已保存在本机');
+        else if (err && err.http) setSync('warn', '云端报错 ' + err.http + '，只保存在本机');
+        else if (err && err.parse) setSync('warn', '云端返回格式异常');
+        else setSync('warn', '连不上云端，只保存在本机');
       });
   }
 
