@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>同步诊断</title>
+<style>
+  body { margin:0; padding:16px; background:#FAFAFA; color:#222;
+         font:14px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  h1 { font-size:16px; font-weight:600; margin:0 0 4px; }
+  .tip { font-size:12px; color:#888; margin:0 0 14px; }
+  .row { background:#fff; border-radius:8px; padding:10px 12px; margin-bottom:8px;
+         box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .k { font-weight:600; font-size:13px; }
+  .ok { color:#27AE60; }
+  .bad { color:#E74C3C; }
+  pre { margin:6px 0 0; white-space:pre-wrap; word-break:break-all;
+        font-size:12px; color:#666; font-family:ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<h1>日历同步诊断</h1>
+<p class="tip">四种方式各请求一次云端，看是哪一层被拦。测完可以删掉这个页面。</p>
+<div id="list"></div>
+<script>
+(function () {
+  var KEY = 'suihe_records_key';
+  var BASE = 'https://meimei.qzz.io';
+  var PATH = '/api/todos';
+  var token = localStorage.getItem(KEY) || '';
+  var list = document.getElementById('list');
+
+  function row(name, ok, detail) {
+    var d = document.createElement('div');
+    d.className = 'row';
+    var head = document.createElement('div');
+    head.className = 'k';
+    head.innerHTML = name + '：<span class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? '通过' : '失败') + '</span>';
+    var pre = document.createElement('pre');
+    pre.textContent = detail;
+    d.appendChild(head);
+    d.appendChild(pre);
+    list.appendChild(d);
+  }
+  function msg(e) {
+    var m = String((e && e.message) || e || '未知');
+    return m.slice(0, 120);
+  }
+
+  row('环境', !!token,
+    '页面地址 = ' + location.origin + '\n' +
+    '密钥长度 = ' + token.length + '\n' +
+    '密钥全是可见 ASCII = ' + /^[\x21-\x7E]*$/.test(token) + '\n' +
+    'UA = ' + navigator.userAgent);
+
+  /* 1. 完全照抄 Safari 上能用的那个请求 */
+  fetch(BASE + PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
+    .then(function (r) { row('① fetch + 密钥头 + 时间戳', true, 'HTTP ' + r.status + '（401 表示请求到达了服务器）'); })
+    .catch(function (e) { row('① fetch + 密钥头 + 时间戳', false, msg(e)); });
+
+  /* 2. 不带自定义头：等价于地址栏直接打开 */
+  fetch(BASE + PATH)
+    .then(function (r) { row('② fetch 不带任何头', true, 'HTTP ' + r.status); })
+    .catch(function (e) { row('② fetch 不带任何头', false, msg(e)); });
+
+  /* 3. 取相对路径，排除是否被定成跨域 */
+  fetch(PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
+    .then(function (r) { row('③ fetch 相对路径 + 密钥头', true, 'HTTP ' + r.status); })
+    .catch(function (e) { row('③ fetch 相对路径 + 密钥头', false, msg(e)); });
+
+  /* 4. XHR，绕开 fetch 这一层 */
+  (function () {
+    var x = new XMLHttpRequest();
+    var done = false;
+    function finish(ok, detail) { if (!done) { done = true; row('④ XHR + 密钥头', ok, detail); } }
+    x.open('GET', BASE + PATH + '?_=' + Date.now(), true);
+    x.setRequestHeader('X-Records-Key', token);
+    x.timeout = 20000;
+    x.onload = function () { finish(true, 'HTTP ' + x.status + '（401 表示请求到达了服务器）'); };
+    x.onerror = function () { finish(false, '网络错误：请求没发出去，或被中途断开'); };
+    x.ontimeout = function () { finish(false, '超时（20 秒无响应）'); };
+    try { x.send(); } catch (e) { finish(false, msg(e)); }
+  })();
+})();
+</script>
+</body>
+</html>
