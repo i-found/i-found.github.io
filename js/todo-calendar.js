@@ -151,7 +151,13 @@
           if (!mine || c.at > mine.at) { data[k] = c; changed = true; }
         });
         if (changed) { persist(); renderAll(); }
-        setSync('ok', '已备份到云端');
+        /* 状态里带上云端的条数：一眼能分清「拉到了但本机盖住了」和「云端根本没数据」 */
+        var cloudDays = 0;
+        Object.keys(cloud).forEach(function(k) {
+          var c = normalizeDay(cloud[k]);
+          if (c && !c.del && c.items.length) cloudDays++;
+        });
+        setSync('ok', cloudDays ? '已同步 · 云端 ' + cloudDays + ' 天计划' : '云端暂无计划');
         /* 本机有比云端新的日子（比如离线写的），补推一次把两边对齐 */
         var needPush = Object.keys(data).some(function(k) {
           var c = normalizeDay(cloud[k]);
