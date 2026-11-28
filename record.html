@@ -1313,9 +1313,9 @@ li.search { position: relative; }
   function d1API(method, path, body) {
     var token = getToken();
     var headers = { 'X-Records-Key': token };
-    var opts = { method: method, headers: headers };
+    var payload = null;
     if (body) {
-      opts.body = JSON.stringify(body);
+      payload = JSON.stringify(body);
       headers['Content-Type'] = 'application/json';
     }
     var url = API_BASE + path;
@@ -1335,8 +1335,25 @@ li.search { position: relative; }
       try { return JSON.parse(text); } catch (e) { return {}; }
     }
 
-    /* fetch 被拒时的备用通道。iOS 上的 Chrome/Edge/夸克在页面刚加载、App 还在预渲染时，
-       同一地址 fetch 报 Load failed，XHR 却能正常返回——诊断页里已经验证过多次 */
+    function timeoutError() {
+      var e = new Error('连不上云端（20 秒无响应），检查这台电脑的网络');
+      e.timeout = true;
+      return e;
+    }
+    /* 超时靠 Promise.race 计时，不再用 AbortController + signal：
+       诊断页发的是裸 fetch，在 Edge/Chrome 里始终能通；记录页唯一多出来的东西
+       就是那个 signal，去掉它两边就完全一致了 */
+    function withTimeout(p) {
+      return Promise.race([p, new Promise(function(_, reject) {
+        setTimeout(function() { reject(timeoutError()); }, 20000);
+      })]);
+    }
+
+    function viaFetch() {
+      return fetch(url, { method: method, headers: headers, body: payload });
+    }
+
+    /* fetch 被拒时的备用通道，写法与诊断页一致 */
     function viaXHR() {
       return new Promise(function(resolve, reject) {
         var x = new XMLHttpRequest();
@@ -1349,41 +1366,28 @@ li.search { position: relative; }
           x.onload = function() { resolve({ status: x.status, text: x.responseText }); };
           x.onerror = function() { reject({ network: true, message: 'XHR 网络错误' }); };
           x.ontimeout = function() { reject({ timeout: true, message: 'XHR 超时' }); };
-          x.send(opts.body || null);
+          x.send(payload);
         } catch (e) { reject({ network: true, message: 'XHR 构造失败' }); }
       });
     }
 
-    /* 以前没有超时：网络到 Cloudflare 卡住时请求会一直挂着，状态永远停在「同步中…」。
-       现在 20 秒没有响应就掐断，至少能告诉用户是网络问题，而不是假装还在同步。 */
-    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-    var timer = null;
-    if (ctrl) {
-      opts.signal = ctrl.signal;
-      timer = setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, 20000);
-    }
-    var done = function() { if (timer) { clearTimeout(timer); timer = null; } };
+    var first;
+    try { first = withTimeout(viaFetch()); } catch (e) { first = Promise.reject(e); }
 
-    return fetch(url, opts).then(function(res) {
-      done();
+    return first.then(function(res) {
       return res.text().then(function(t) { return handle(res.status, t); });
-    }, function(err) {
-      done();
-      if (err && err.name === 'AbortError') {
-        var e3 = new Error('连不上云端（20 秒无响应），检查这台电脑的网络');
-        e3.timeout = true;
-        throw e3;
-      }
-      /* 第一次失败先别下结论：等 600 毫秒用 XHR 再走一遍，通了就当没事 */
-      return new Promise(function(r) { setTimeout(r, 600); })
-        .then(viaXHR)
+    }).catch(function(err) {
+      if (err && (err.status || err.timeout)) throw err;   /* 401 / HTTP / 超时原样上抛 */
+      /* 第一次失败先别下结论：等 500 毫秒用 XHR 再走一遍，通了就当没事 */
+      return new Promise(function(r) { setTimeout(r, 500); })
+        .then(function() { return withTimeout(viaXHR()); })
         .then(function(res) { return handle(res.status, res.text); })
         .catch(function(again) {
-          if (again && again.status) throw again;   /* 401 / HTTP 错误原样上抛 */
-          /* 带上页面域名和接口域名：如果两者不同源，带自定义头的请求会先走跨域预检，
-             Worker 不返回 CORS 头时就是 Load failed，一眼能看出来 */
+          if (again && again.status) throw again;
+          /* 两个通道都挂了，把两次的真实错误和密钥长度都摆出来 */
           var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误') +
-            '｜页面 ' + location.host + ' → 接口 ' + API_BASE.replace(/^https?:\/\//, ''));
+            '｜XHR：' + ((again && again.message) || (again && again.timeout ? '超时' : '失败')) +
+            '｜密钥 ' + token.length + ' 位');
           e4.network = true;
           throw e4;
         });
