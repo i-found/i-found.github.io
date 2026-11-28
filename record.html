@@ -1310,6 +1310,16 @@ li.search { position: relative; }
   }
 
   // ========== D1 云端 API（每条记录单独读写，不再整文件覆盖）==========
+  /* 接口地址：同源时一律用相对路径。
+     iOS 上的 Chrome/Edge 会把页面里指向本站的「绝对 URL」请求判成 Load failed，
+     换成 /api/... 立刻 200 —— 记录页的自检里三条对照请求已经证实：绝对 URL 有头无头
+     全挂，相对路径通。非同源（比如从 GitHub Pages 打开）时仍用绝对地址，保证照样能用。 */
+  function apiURL(path) {
+    var p = path.charAt(0) === '/' ? path : '/' + path;
+    p += (p.indexOf('?') < 0 ? '?_=' : '&_=') + Date.now();   /* 顺带防缓存 */
+    try { if (location.origin === API_BASE) return p; } catch (e) {}
+    return API_BASE + p;
+  }
   function d1API(method, path, body) {
     var token = getToken();
     var headers = { 'X-Records-Key': token };
@@ -1318,10 +1328,7 @@ li.search { position: relative; }
       payload = JSON.stringify(body);
       headers['Content-Type'] = 'application/json';
     }
-    /* 一律带上时间戳参数：诊断页里带 ?_= 的同一个请求始终能通，不带就是 Load failed，
-       说明 Cloudflare 上那条精确路径命中了缓存/Page Rule。加个随机参数既不触发缓存，
-       也不会改变 Worker 的行为（它不读这个参数） */
-    var url = API_BASE + path + (path.indexOf('?') < 0 ? '?_=' : '&_=') + Date.now();
+    var url = apiURL(path);
 
     /* 统一处理响应：401 和 HTTP 错误都抛带 status 的 Error，成功则返回解析好的 JSON */
     function handle(status, text) {
@@ -1377,25 +1384,6 @@ li.search { position: relative; }
     var first;
     try { first = withTimeout(viaFetch()); } catch (e) { first = Promise.reject(e); }
 
-    /* 页面内自检：两个通道都失败时，顺手在同一次交互里发几个对照请求。
-       只要有一条能通，就能看出是「请求写法」还是「这个页面」的问题 */
-    function runProbes() {
-      var abs = API_BASE + '/api/records?_=' + Date.now();
-      function t(name, p) {
-        if (!p) return Promise.resolve(name + '=构造失败');
-        return p.then(function(r) { return name + '=' + r.status; },
-          function(e) { return name + '=' + ((e && (e.message || e.name)) || '网络失败'); });
-      }
-      function safe(f) {
-        try { return f(); } catch (e) { return null; }
-      }
-      return Promise.all([
-        t('无头', safe(function() { return fetch(abs); })),
-        t('带头', safe(function() { return fetch(abs, { headers: { 'X-Records-Key': token } }); })),
-        t('相对路径', safe(function() { return fetch('/api/records?_=' + Date.now(), { headers: { 'X-Records-Key': token } }); }))
-      ]).then(function(a) { return a.join(' · '); }, function() { return '自检未完成'; });
-    }
-
     return first.then(function(res) {
       return res.text().then(function(t) { return handle(res.status, t); });
     }).catch(function(err) {
@@ -1406,14 +1394,10 @@ li.search { position: relative; }
         .then(function(res) { return handle(res.status, res.text); })
         .catch(function(again) {
           if (again && again.status) throw again;
-          /* 两个通道都挂了，把两次的真实错误、密钥长度和自检结果一起摆出来 */
-          return runProbes().then(function(info) {
-            var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误') +
-              '｜XHR：' + ((again && again.message) || (again && again.timeout ? '超时' : '失败')) +
-              '｜密钥 ' + token.length + ' 位｜自检 ' + info);
-            e4.network = true;
-            throw e4;
-          });
+          var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误') +
+            '｜XHR：' + ((again && again.message) || (again && again.timeout ? '超时' : '失败')));
+          e4.network = true;
+          throw e4;
         });
     });
   }

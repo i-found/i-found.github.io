@@ -13,6 +13,14 @@
   var STORE_KEY = 'suihe_todos';
   var TOKEN_KEY = 'suihe_records_key';           /* 与 record.html 共用 */
   var API_BASE = 'https://meimei.qzz.io';        /* 与 record.html 共用 */
+/* 接口地址：同源时用相对路径。iOS 上的 Chrome/Edge 会把页面里指向本站的绝对 URL
+   请求判成 Load failed，而 /api/... 这种相对路径稳定能通（记录页自检已验证） */
+function apiURL(path) {
+  var p = path.charAt(0) === '/' ? path : '/' + path;
+  p += (p.indexOf('?') < 0 ? '?_=' : '&_=') + Date.now();
+  try { if (location.origin === API_BASE) return p; } catch (e) {}
+  return API_BASE + p;
+}
   var API_PATH = '/api/todos';                   /* Worker 路由，数据落 R2 桶 todo-list */
 
   var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
@@ -150,7 +158,7 @@
     if (!token) { setSync('', '仅保存在本机浏览器'); return Promise.resolve(false); }
     clearTimeout(pushTimer);
     setSync('busy', '正在备份…');
-    return requestText(API_BASE + API_PATH, {
+    return requestText(apiURL(API_PATH), {
       method: 'POST',
       headers: { 'X-Records-Key': token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ todos: data })
@@ -172,7 +180,7 @@
     lastPull = Date.now();
     setSync('busy', '正在同步…');
     /* 防缓存用时间戳参数，不用 cache:'no-store'：后者在部分手机浏览器上会让带自定义头的 GET 直接失败 */
-    requestText(API_BASE + API_PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
+    requestText(apiURL(API_PATH), { headers: { 'X-Records-Key': token } })
       .then(function(res) {
         if (res.status === 401) throw { unauthorized: true };
         if (res.status < 200 || res.status >= 300) throw { http: res.status };
