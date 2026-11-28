@@ -1154,6 +1154,16 @@ to{opacity:0; transform:scale(1.26); filter:blur(3px);}
   text-align:center; pointer-events:none; user-select:none;
   color:#fff;
   text-shadow:0 3px 16px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.45);
+  opacity:1;
+  transition:opacity .55s ease, transform .55s ease, visibility 0s linear 0s;
+}
+/* 淡出：透明度和一点下沉一起走，走完（.55s）才真正收起，
+   提前把 visibility 关掉会把过渡掐断，所以这里让延迟和时长对齐 */
+.screensaver-lyric.is-off{
+  opacity:0;
+  transform:translate(-50%, 50%) translateY(10px);
+  visibility:hidden;
+  transition:opacity .55s ease, transform .55s ease, visibility 0s linear .55s;
 }
 /* flex 会盖掉 hidden 的 display:none，这条必须留着，否则没歌词的歌也会占位 */
 .screensaver-lyric[hidden]{display:none;}
@@ -1174,6 +1184,7 @@ to{opacity:0; transform:scale(1.26); filter:blur(3px);}
 .ss-lyric-row.is-cur.is-soon{ opacity:.7; }
 @media (prefers-reduced-motion:reduce){
   .ss-lyric-row{transition-duration:.01s;}
+  .screensaver-lyric{transition-duration:.01s;}
 }
 /* 提示不常显：进入时不出现，只有动了鼠标/敲了键才亮一下，3 秒无操作就渐隐 */
 .screensaver-hint{position:absolute; left:50%; bottom:26px; transform:translateX(-50%); font-size:12px;

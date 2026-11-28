@@ -86,7 +86,8 @@
   var audio = null;
   var idx = -1;
   var timer = null;
-  var shown = null;      /* 上一次的可见状态，省得每一拍都去写 hidden */
+  var shown = null;      /* 上一次的可见状态，省得每一拍都去写 class */
+  var offTimer = null;   /* 淡出走完再把整块 display:none */
   var mainFound = false; /* 是否已经挂到真正出声的那个 audio 上 */
 
   /* 详情层里那个 <audio> 是替身：preload 被设成 none 并且一直停着，
@@ -118,12 +119,29 @@
   }
 
   /* 露出来的条件：详情开着、这首有歌词、而且在放。
-     暂停就收起来，恢复播放又冒出来——进度没动，所以接得上 */
+     暂停就淡出去，恢复播放再淡回来——进度没动，所以接得上。
+     收的时候不用 hidden 硬切，先挂 is-off 走完 .55s 过渡，再彻底 display:none */
   function syncVisible(playing) {
     var want = !!(lines && playing && !ss.hasAttribute('hidden'));
     if (want === shown) return;
     shown = want;
-    box.hidden = !want;
+    if (offTimer) { clearTimeout(offTimer); offTimer = null; }
+    if (want) {
+      if (box.hidden) {
+        /* 从 display:none 回来时浏览器不会补过渡，先摆成「关着」再强制一次布局，
+           让 opacity 的起点落在 0 上，接着去掉 is-off 才有淡入 */
+        box.hidden = false;
+        box.classList.add('is-off');
+        void box.offsetWidth;
+      }
+      box.classList.remove('is-off');
+    } else {
+      box.classList.add('is-off');
+      offTimer = setTimeout(function () {
+        offTimer = null;
+        if (shown === false) box.hidden = true;
+      }, 620);
+    }
   }
 
   function render(i) {
@@ -169,8 +187,8 @@
     audio = null;
     mainFound = false;
     idx = -1;
-    shown = null;
-    box.hidden = true;
+    /* 不直接 hidden：交给 syncVisible 淡出，等过渡走完它自己收起来 */
+    syncVisible(false);
   }
 
   function start() {
