@@ -17,8 +17,8 @@
   --line: rgba(255,255,255,.09);
   --accent: #e8c07d;
 }
-@font-face{font-family:'LXGWWenKai-Regular';src:url('../font/LXGWWenKai-Regular.woff2') format('woff2');font-display:swap;}
-@font-face{font-family:'鸿雷板书简体';src:url('../font/鸿雷板书简体.woff2') format('woff2');font-display:swap;}
+@font-face{font-family:'LXGWWenKai-Regular';src:url('./font/LXGWWenKai-Regular.woff2') format('woff2');font-display:swap;}
+@font-face{font-family:'鸿雷板书简体';src:url('./font/鸿雷板书简体.woff2') format('woff2');font-display:swap;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{margin:0;padding:0;}
 body{
@@ -108,7 +108,7 @@ a{color:inherit;text-decoration:none;}
 /* 字幕：Chrome 的 ::cue 不加载 web font，只能关掉原生渲染、自己画一层 */
 @font-face{
   font-family:'SweiLyric';
-  src:url('../font/SweiSpringSugarCJKtc-ExtraLight-full.woff2') format('woff2');
+  src:url('./font/SweiSpringSugarCJKtc-ExtraLight-full.woff2') format('woff2');
   font-weight:400; font-style:normal; font-display:block;
 }
 video::cue{ background:transparent; background-color:transparent; }
@@ -154,7 +154,7 @@ video::cue{ background:transparent; background-color:transparent; }
 <div class="wrap">
 
   <div class="top">
-    <a class="back" href="../index.html">
+    <a class="back" href="./index.html">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
       返回首页
     </a>
@@ -195,7 +195,7 @@ video::cue{ background:transparent; background-color:transparent; }
 
 </div>
 
-<script src="../hls.min.js"></script>
+<script src="./hls.min.js"></script>
 <script>
 /* ============================================================
    ①  片源地址：优先 HLS（.m3u8），也兼容 mp4 直链
