@@ -1153,7 +1153,8 @@ to{opacity:0; transform:scale(1.26); filter:blur(3px);}
   display:flex; flex-direction:column; align-items:center; gap:.42em;
   text-align:center; pointer-events:none; user-select:none;
   color:#fff;
-  text-shadow:0 3px 16px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.45);
+  /* 歌词不描阴影，纯白字压在壁纸上，跟时钟那种浮起来的质感区分开 */
+  text-shadow:none;
   opacity:1;
   transition:opacity .55s ease, transform .55s ease, visibility 0s linear 0s;
 }
