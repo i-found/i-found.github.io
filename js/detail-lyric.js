@@ -174,6 +174,7 @@
       命中手抄: lrcKey ? lrcKey(name) : 'n/a',
       歌词行数: lines ? lines.length : 0,
       音频: audio ? (fileName(audio) + ' @' + audio.currentTime.toFixed(1) + (audio.paused ? ' 停着' : ' 在放')) : '没挂上',
+      时长: audio && isFinite(audio.duration) ? Math.round(audio.duration) : 0,
       在播放: !!audio && !audio.paused && !audio.ended,
       歌词块可见: !!box && !box.hidden,
       当前行: idx,
@@ -261,7 +262,7 @@
      上面手抄的几首是逐句校对过的，优先用；没收录的歌就去 lrclib 按「标题 + 歌手」
      搜一条带时间轴的回来，走同一套解析。搜不到、网断了，就当这首没歌词，静默。 */
   var LRCLIB_SEARCH = 'https://lrclib.net/api/search';
-  var CACHE_PREFIX = 'ssLyric.v1:';
+  var CACHE_PREFIX = 'ssLyric.v2:'; /* 换搜索策略了，旧的失败记录一并作废 */
   var CACHE_TTL = 30 * 24 * 3600 * 1000; /* 歌词基本不变，存三十天够了 */
   var CACHE_FAIL_TTL = 3600 * 1000;      /* 没搜到的记一小时，免得每开一次详情就打一次 */
   var lyricMemo = {};   /* 标题 -> 歌词串 / null，这次会话里不再重复请求 */
@@ -295,40 +296,79 @@
     } catch (e) {}
   }
 
-  /* 同名歌在 lrclib 里往往十几条：优先挑时长跟手上这个录音最接近的。
-     差太多说明是另一个版本（前奏长度都不同），宁可不套也不要整首错位 */
-  function pickCandidate(list, dur) {
+  /* 同名歌在 lrclib 里往往十几条。挑法：先看标题对不对得上，再比时长。
+     时长差太多说明是另一个版本（前奏长度都不同），宁可不套也不要整首错位 */
+  function pickCandidate(list, dur, name) {
+    var n = norm(name);
     var best = null;
-    var bestDiff = Infinity;
+    var bestScore = -Infinity;
     (list || []).forEach(function (it) {
       if (!it || it.instrumental || !it.syncedLyrics) return;
-      var d = typeof it.duration === 'number' && dur ? Math.abs(it.duration - dur) : Infinity;
-      if (!best || d < bestDiff) { best = it; bestDiff = d; }
+      var tn = norm(it.trackName);
+      var same = !!n && !!tn && (tn === n || tn.indexOf(n) >= 0 || n.indexOf(tn) >= 0);
+      var d = (typeof it.duration === 'number' && dur) ? Math.abs(it.duration - dur) : 0;
+      if (dur && d > (same ? 20 : 12)) return;  /* 时长对不上，整首会错位 */
+      if (!dur && !same) return;                /* 没有时长可比时，标题必须对得上 */
+      var score = (same ? 1000 : 0) - d;
+      if (score > bestScore) { bestScore = score; best = it; }
     });
-    if (best && dur && bestDiff > 12) return null;
     return best;
   }
 
+  /* 歌手字段常写成「音阙诗听,李佳思」「A / B」这种多作者，
+     整串丢给 lrclib 一条都搜不到，得拆开挨个试 */
+  function artistList() {
+    var s = artistOf();
+    var out = [];
+    if (s) out.push(s);
+    s.split(/[,，、;；/&]+/).forEach(function (p) {
+      p = p.trim();
+      if (p && out.indexOf(p) < 0) out.push(p);
+    });
+    return out;
+  }
+
+  function lrclibSearch(params, signal) {
+    var qs = Object.keys(params).map(function (k) {
+      return k + '=' + encodeURIComponent(params[k]);
+    }).join('&');
+    return fetch(LRCLIB_SEARCH + '?' + qs, { signal: signal, headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .catch(function () { return []; });
+  }
+
   function fetchLyric(key, seq) {
-    var artist = artistOf();
-    var url = LRCLIB_SEARCH + '?track_name=' + encodeURIComponent(key) +
-              (artist ? '&artist_name=' + encodeURIComponent(artist) : '');
     if (fetchCtrl) { try { fetchCtrl.abort(); } catch (e) {} }
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     fetchCtrl = ctrl;
-    fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.ok ? r.json() : []; })
-      .then(function (list) {
-        if (seq !== startSeq) return; /* 期间切歌了，这份结果作废 */
-        var dur = audio && isFinite(audio.duration) ? audio.duration : 0;
-        var hit = pickCandidate(list, dur);
-        if (!hit) { writeCache(key, null); return; }
-        writeCache(key, hit.syncedLyrics);
-        beginTicker(hit.syncedLyrics); /* 已经唱到中段也无妨，tick 直接按当前进度落位 */
-      })
-      .catch(function () {
+    var signal = ctrl ? ctrl.signal : undefined;
+    var dur = audio && isFinite(audio.duration) ? audio.duration : 0;
+
+    /* 一轮比一轮松：整串歌手 → 拆开的单个作者 → 只要歌名 → 全文搜索。
+       拿到带时间轴的就停，全都没有才记「没词」 */
+    var rounds = [];
+    artistList().forEach(function (a) { rounds.push({ track_name: key, artist_name: a }); });
+    rounds.push({ track_name: key });
+    var top = artistList()[0];
+    if (top) rounds.push({ q: key + ' ' + top });
+
+    var i = 0;
+    function step() {
+      if (seq !== startSeq) return;
+      if (i >= rounds.length) { writeCache(key, null); return; }
+      var params = rounds[i++];
+      lrclibSearch(params, signal).then(function (list) {
         if (seq !== startSeq) return;
+        var hit = pickCandidate(list, dur, key);
+        if (hit) {
+          writeCache(key, hit.syncedLyrics);
+          beginTicker(hit.syncedLyrics); /* 已经唱到中段也无妨，tick 直接按当前进度落位 */
+          return;
+        }
+        step();
       });
+    }
+    step();
   }
 
   /* 露出来的条件：详情开着、这首有歌词、当前这一拍确实有一句在唱、而且在放。
