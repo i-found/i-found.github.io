@@ -678,7 +678,7 @@ font-weight: bolder;
      字号小、行高却很大，内容就顶出卡片底部把「今天还没有计划」裁掉了 */
   .todo-card .todo-card-body{padding:20px 40px 18px; line-height:1.4;}
   .todo-eyebrow{font-size:13px; line-height:1.4; letter-spacing:2px;}
-  .todo-big{font-size:58px; line-height:1; margin-top:2px;}
+  .todo-big{font-size:76px; line-height:1; margin-top:2px;}
   .todo-card-side{margin-top:0;}
   .todo-month{font-size:14px; line-height:1.4;}
   .todo-mini-head{width:640px; margin:14px auto 2px; font-size:12px; line-height:1.4;}
