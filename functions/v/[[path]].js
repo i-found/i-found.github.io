@@ -44,6 +44,8 @@ export async function onRequest(context) {
   headers.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
   headers.set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
   headers.set("x-proxy-cache", "MISS");
+  headers.set("x-proxy-ver", "v3");
+  headers.set("x-proxy-target", encodeURIComponent(target));
 
   if (isSegment) {
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
