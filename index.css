@@ -1180,8 +1180,6 @@ to{opacity:0; transform:scale(1.26); filter:blur(3px);}
   opacity:1; font-weight:600;
   font-size:clamp(20px,2.1vw,29px);
 }
-/* 前奏还没到第一句：这句已经有了，但只是预告，先给六成亮度，唱到它再升满 */
-.ss-lyric-row.is-cur.is-soon{ opacity:.7; }
 @media (prefers-reduced-motion:reduce){
   .ss-lyric-row{transition-duration:.01s;}
   .screensaver-lyric{transition-duration:.01s;}

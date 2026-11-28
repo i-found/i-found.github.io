@@ -7,9 +7,12 @@
 (function () {
   'use strict';
 
-  /* 原始 LRC 直接粘过来，时间轴与音频文件对得上，不做任何平移 */
+  /* 原始 LRC 直接粘过来，时间轴与音频文件对得上，不做任何平移。
+     带时间标签但没字的行（00:00 开头、01:20.91、02:32.76、3:31.62）是空档标记：
+     到那一刻就没有词可唱了，前奏和间奏都靠它们把歌词收起来 */
   var LRC = {
     '一直很安静': [
+      '[00:00.00] ',
       '[00:26.47] 空蕩的街景',
       '[00:30.33] 想找個人放感情',
       '[00:35.38] 做這種決定',
@@ -22,6 +25,7 @@
       '[01:06.45] 來交換你偶爾給的關心',
       '[01:11.21] 明明是三個人的電影',
       '[01:15.07] 我卻始終不能有姓名',
+      '[01:20.91] ',
       '[01:40.32] 你說愛像雲',
       '[01:44.09] 要自在飄浮才美麗',
       '[01:49.03] 我終於相信',
@@ -34,6 +38,7 @@
       '[02:18.42] 我從一開始就下定決心',
       '[02:23.50] 以為自己要的是曾經',
       '[02:27.19] 卻發現愛一定要有回音',
+      '[02:32.76] ',
       '[02:57.96] 給你的愛一直很安靜',
       '[03:01.96] 來交換你偶爾給的關心',
       '[03:06.44] 明明是三個人的電影',
@@ -41,11 +46,13 @@
       '[03:15.07] 給你的愛一直很安靜',
       '[03:19.31] 除了淚在我的臉上任性',
       '[03:23.82] 原來緣份是用來說明',
-      '[03:28.14] 你突然不愛我這件事情'
+      '[03:28.14] 你突然不愛我這件事情',
+      '[03:31.62] '
     ].join('\n')
   };
 
-  /* LRC 里只有时间标签、没有文字的行（间奏）会被丢掉，不留空档 */
+  /* 只有时间标签、没有文字的行不能丢：那是前奏 / 间奏的起点，
+     到那一刻起没有词，歌词整块就该淡出去。所以空行照收，text 留空串 */
   function parseLrc(text) {
     var out = [];
     var re = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
@@ -56,8 +63,8 @@
       while ((m = re.exec(row))) {
         times.push(+m[1] * 60 + +m[2] + (m[3] ? +('0.' + m[3]) : 0));
       }
+      if (!times.length) return; /* 连时间都没有的行是注释，跳过 */
       var line = row.replace(/\[[^\]]*\]/g, '').trim();
-      if (!line || !times.length) return;
       times.forEach(function (t) { out.push({ t: t, text: line }); });
     });
     out.sort(function (a, b) { return a.t - b.t; });
@@ -89,6 +96,7 @@
   var shown = null;      /* 上一次的可见状态，省得每一拍都去写 class */
   var offTimer = null;   /* 淡出走完再把整块 display:none */
   var mainFound = false; /* 是否已经挂到真正出声的那个 audio 上 */
+  var hasLine = false;   /* 当前这一拍是否真有词在唱（前奏、间奏是 false） */
 
   /* 详情层里那个 <audio> 是替身：preload 被设成 none 并且一直停着，
      真正出声的是首页卡片里同名文件那一个（详情页的圆按钮也点在它上面）。
@@ -118,11 +126,11 @@
     return main || stand;
   }
 
-  /* 露出来的条件：详情开着、这首有歌词、而且在放。
+  /* 露出来的条件：详情开着、这首有歌词、当前这一拍确实有一句在唱、而且在放。
      暂停就淡出去，恢复播放再淡回来——进度没动，所以接得上。
      收的时候不用 hidden 硬切，先挂 is-off 走完 .55s 过渡，再彻底 display:none */
   function syncVisible(playing) {
-    var want = !!(lines && playing && !ss.hasAttribute('hidden'));
+    var want = !!(lines && hasLine && playing && !ss.hasAttribute('hidden'));
     if (want === shown) return;
     shown = want;
     if (offTimer) { clearTimeout(offTimer); offTimer = null; }
@@ -145,18 +153,27 @@
   }
 
   function render(i) {
-    /* 前奏那二十几秒下标是 -1，照实渲染就只剩孤零零一行暗字，看着像坏了。
-       这里把下标先钉在 0，第一句垫在当前行位置上、只给六成亮度当预告，
-       真唱到它才升到全亮——既不会空着，也不会提前抢成「当前句」 */
-    var soon = i < 0;
-    var k = soon ? 0 : i;
-    var pre = k > 0 ? lines[k - 1] : null;
-    var cur = lines[k];
-    var next = lines[k + 1] || null;
-    rows[1].className = 'ss-lyric-row is-cur' + (soon ? ' is-soon' : '');
-    rows[0].textContent = pre ? pre.text : '';
-    rows[1].textContent = cur ? cur.text : '';
-    rows[2].textContent = next ? next.text : '';
+    var cur = i >= 0 ? lines[i] : null;
+    /* 前奏、间奏这些空档：没有词可唱，三行清空，整块交给 syncVisible 淡出去，
+       等下一句真到了再淡回来。这样没开口的时候画面上是干净的 */
+    if (!cur || !cur.text) {
+      hasLine = false;
+      rows[0].textContent = '';
+      rows[1].className = 'ss-lyric-row is-cur';
+      rows[1].textContent = '';
+      rows[2].textContent = '';
+      return;
+    }
+    hasLine = true;
+    /* 前后各找最近的非空句，跳过间奏标记，免得上一句位置空着 */
+    var p = i - 1;
+    while (p >= 0 && !lines[p].text) p--;
+    var n = i + 1;
+    while (n < lines.length && !lines[n].text) n++;
+    rows[0].textContent = p >= 0 ? lines[p].text : '';
+    rows[1].className = 'ss-lyric-row is-cur';
+    rows[1].textContent = cur.text;
+    rows[2].textContent = n < lines.length ? lines[n].text : '';
     /* 换句时三行整体淡上一点，替掉生硬的文字直接跳变；
        transform 里必须带上居中用的 -50%,50%，否则动画期间会跳到左上角 */
     if (box.animate) {
@@ -186,6 +203,7 @@
     lines = null;
     audio = null;
     mainFound = false;
+    hasLine = false;
     idx = -1;
     /* 不直接 hidden：交给 syncVisible 淡出，等过渡走完它自己收起来 */
     syncVisible(false);
@@ -207,8 +225,9 @@
     }
     lines = LRC[name] ? parseLrc(LRC[name]) : null;
     if (!lines || !lines.length) { stop(); return; }
-    /* 不能写 -1：前奏还没到第一句时算出来的下标正好也是 -1，
-       那样第一帧会被当成「没变化」跳过，三行一直是空的 */
+    hasLine = false;
+    /* 不能写 -1：空档期算出来的下标正好也是 -1，那样第一帧会被当成
+       「没变化」跳过，三行一直是上一次的残留 */
     idx = -99;
     tick();
     timer = setInterval(tick, 180);
