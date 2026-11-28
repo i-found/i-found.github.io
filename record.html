@@ -1377,6 +1377,25 @@ li.search { position: relative; }
     var first;
     try { first = withTimeout(viaFetch()); } catch (e) { first = Promise.reject(e); }
 
+    /* 页面内自检：两个通道都失败时，顺手在同一次交互里发几个对照请求。
+       只要有一条能通，就能看出是「请求写法」还是「这个页面」的问题 */
+    function runProbes() {
+      var abs = API_BASE + '/api/records?_=' + Date.now();
+      function t(name, p) {
+        if (!p) return Promise.resolve(name + '=构造失败');
+        return p.then(function(r) { return name + '=' + r.status; },
+          function(e) { return name + '=' + ((e && (e.message || e.name)) || '网络失败'); });
+      }
+      function safe(f) {
+        try { return f(); } catch (e) { return null; }
+      }
+      return Promise.all([
+        t('无头', safe(function() { return fetch(abs); })),
+        t('带头', safe(function() { return fetch(abs, { headers: { 'X-Records-Key': token } }); })),
+        t('相对路径', safe(function() { return fetch('/api/records?_=' + Date.now(), { headers: { 'X-Records-Key': token } }); }))
+      ]).then(function(a) { return a.join(' · '); }, function() { return '自检未完成'; });
+    }
+
     return first.then(function(res) {
       return res.text().then(function(t) { return handle(res.status, t); });
     }).catch(function(err) {
@@ -1387,12 +1406,14 @@ li.search { position: relative; }
         .then(function(res) { return handle(res.status, res.text); })
         .catch(function(again) {
           if (again && again.status) throw again;
-          /* 两个通道都挂了，把两次的真实错误和密钥长度都摆出来 */
-          var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误') +
-            '｜XHR：' + ((again && again.message) || (again && again.timeout ? '超时' : '失败')) +
-            '｜密钥 ' + token.length + ' 位');
-          e4.network = true;
-          throw e4;
+          /* 两个通道都挂了，把两次的真实错误、密钥长度和自检结果一起摆出来 */
+          return runProbes().then(function(info) {
+            var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误') +
+              '｜XHR：' + ((again && again.message) || (again && again.timeout ? '超时' : '失败')) +
+              '｜密钥 ' + token.length + ' 位｜自检 ' + info);
+            e4.network = true;
+            throw e4;
+          });
         });
     });
   }
