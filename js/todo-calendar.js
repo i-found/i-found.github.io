@@ -87,7 +87,10 @@
 
   /* ---------- 云同步 ---------- */
   function getToken() {
-    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+    /* 只留可见 ASCII：复制密钥时常混进零宽空格、换行、全角空格，肉眼看不出来，
+       但浏览器构造请求头时会直接抛错（fetch 报 Load failed），换浏览器也没用 */
+    try { return (localStorage.getItem(TOKEN_KEY) || '').replace(/[^\x21-\x7E]/g, ''); }
+    catch (e) { return ''; }
   }
   /* ---------- 网络出口 ----------
      先用 fetch；失败就等 600 毫秒用 XHR 再试一次，两次都失败才算真的失败。

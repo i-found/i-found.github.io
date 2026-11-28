@@ -1281,8 +1281,13 @@ li.search { position: relative; }
   }
 
   // ========== Token 管理 ==========
-  function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
-  function setToken(t) { localStorage.setItem(TOKEN_KEY, t); }
+  /* 密钥只允许可见 ASCII。从聊天、备忘录、网页里复制时经常带上零宽空格、BOM、
+     全角空格、换行，肉眼完全看不出来，但浏览器构造请求头时会直接抛错——
+     fetch 报 Load failed、XHR 抛 InvalidCharacterError，表现就是「连不上云端」，
+     换浏览器、清缓存怎么都好不了。这里存和取都洗一遍，历史脏值也能自愈。 */
+  function cleanToken(t) { return String(t == null ? '' : t).replace(/[^\x21-\x7E]/g, ''); }
+  function getToken() { return cleanToken(localStorage.getItem(TOKEN_KEY)); }
+  function setToken(t) { localStorage.setItem(TOKEN_KEY, cleanToken(t)); }
   function hasToken() { return !!getToken(); }
 
   function updateSyncUI() {
@@ -3074,7 +3079,14 @@ li.search { position: relative; }
     var tokenEl = document.getElementById('githubToken');
     var token = tokenEl ? tokenEl.value.trim() : '';
     if (!token) { syncFeedbackMsg('error', '请输入同步密钥'); return; }
-    setToken(token);
+    /* 粘进来的串里可能夹着零宽空格、换行、全角空格，肉眼看不出来，
+       但会让请求头构造失败（Load failed）。存之前先洗掉，洗过就提醒一句 */
+    var cleaned = cleanToken(token);
+    if (cleaned !== token) {
+      syncFeedbackMsg('error', '密钥里有看不见的字符（空格/换行/零宽字符），已自动清理');
+    }
+    if (!cleaned) { syncFeedbackMsg('error', '密钥内容无效，请重新复制'); return; }
+    setToken(cleaned);
     updateSyncUI();
     // 测试连接并加载云端数据
     showSyncStatus('测试连接中…', 'syncing');
