@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0f12">
+<link rel="icon" href="data:,">
 <title>放映室 | i-found</title>
 <style>
 /* ===== 只需要改这三行：把直链填进 MOVIE_SRC ===== */
@@ -75,6 +76,16 @@ a{color:inherit;text-decoration:none;}
 }
 .stage.pending .empty{display:flex;}
 .stage.pending video{display:none;}
+
+/* 外部嵌入（Google Drive / YouTube / B站） */
+.embed{display:none;width:100%;aspect-ratio:16/9;background:#000;}
+.embed iframe{display:block;width:100%;height:100%;border:0;}
+.stage.embed-mode video,
+.stage.embed-mode .empty{display:none;}
+.stage.embed-mode .embed{display:block;}
+/* 竖屏片源（手机直拍那种），按 9:16 收窄，避免两边拖着一整块大黑底 */
+.stage.embed-mode.portrait{display:flex;justify-content:center;background:#000;width:fit-content;margin:0 auto;}
+.stage.embed-mode.portrait .embed{width:auto;height:min(78vh,860px);max-width:100%;aspect-ratio:9/16;}
 .empty b{color:var(--fg);font-weight:400;font-size:16px;}
 .empty code{
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -128,9 +139,10 @@ a{color:inherit;text-decoration:none;}
 
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
+    <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
     <div class="empty">
       <b>还没有配置片源</b>
-      <span>打开 movie.html，把影片直链填进 <code>MOVIE_SRC</code></span>
+      <span>打开 movie.html，把直链填进 <code>MOVIE_SRC</code>，或把嵌入地址填进 <code>EMBED_URL</code></span>
     </div>
   </div>
 
@@ -143,23 +155,34 @@ a{color:inherit;text-decoration:none;}
 
   <div class="note">
     <!-- 这一段是给以后自己看的备忘，正式上线前可以删掉 -->
-    <b>片源放在站外</b>：必须是 <b>MP4（H.264 + AAC）</b>，且转码时加了 <code>-movflags +faststart</code>，
-    否则浏览器要下完整部才能拖进度。托管方需要支持 <b>Range 请求</b>（Cloudflare R2、nginx、Alist 直链都支持），
-    并给 <b>meimei.qzz.io</b> 放行 CORS，否则拿不到视频时长。
+    <b>直链模式</b>：文件须是 <b>MP4（H.264 + AAC）</b>，转码时加 <code>-movflags +faststart</code>，
+    托管方要支持 <b>Range 请求</b>（R2、nginx、Alist 都支持）并给 <b>meimei.qzz.io</b> 放行 CORS。<br>
+    <b>嵌入模式</b>：填 <code>EMBED_URL</code> 即可；Drive 文件需设为「知道链接的任何人」。
+    注意 Drive 的下载直链不能塞进 <code>&lt;video&gt;</code>（响应带 <code>Content-Disposition: attachment</code>，
+    浏览器会直接判定该源不支持），只能走 <code>/preview</code> 的 iframe。
   </div>
 
 </div>
 
 <script>
 /* ============================================================
-   ①  片源直链，填这里即可（例如 https://video.qzz.io/film.mp4）
+   ①  片源直链（mp4，支持 Range）——例如 https://video.qzz.io/film.mp4
+       填了它就用原生播放器：断点续看、倍速、键盘快捷键都可用
    ============================================================ */
 const MOVIE_SRC  = "";
 /* ============================================================
-   ②  可选：片名、副标题、封面图
+   ②  外部嵌入地址（iframe）——和 MOVIE_SRC 二选一，填了它优先
+       Google Drive：https://drive.google.com/file/d/<文件ID>/preview
+       YouTube   ：https://www.youtube.com/embed/<视频ID>
+       B 站      ：https://player.bilibili.com/player.html?bvid=<BV号>
    ============================================================ */
-const MOVIE_NAME = "";
-const MOVIE_INFO = "";
+const EMBED_URL   = "https://drive.google.com/file/d/1nUCNNGqXGtHDfGVrLKnAIPLV_mDb8RQ_/preview";
+const EMBED_PORTRAIT = true;   // 竖屏片源填 true，按 9:16 收窄显示
+/* ============================================================
+   ③  可选：片名、副标题、封面图
+   ============================================================ */
+const MOVIE_NAME = "Video September 17, 2025";
+const MOVIE_INFO = "竖屏短片 · 0:08 · Google 云端硬盘";
 const POSTER     = "";
 /* ========================================================== */
 
@@ -172,7 +195,19 @@ const KEY    = 'movie-progress:' + (MOVIE_SRC || 'draft');
 if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
 if (MOVIE_INFO) metaEl.innerHTML = MOVIE_INFO;
 
-if (MOVIE_SRC) {
+if (EMBED_URL) {
+  // iframe 模式：播放控制全交给片源方，本地这些按钮没有意义
+  document.getElementById('embed').src = EMBED_URL;
+  stage.classList.remove('pending');
+  stage.classList.add('embed-mode');
+  if (EMBED_PORTRAIT) {
+    stage.classList.add('portrait');
+    document.getElementById('theater').style.display = 'none';
+  }
+  document.getElementById('speed').style.display = 'none';
+  document.getElementById('reset').style.display = 'none';
+  document.querySelector('.tip').textContent = '进度、画质、全屏由片源方播放器控制';
+} else if (MOVIE_SRC) {
   stage.classList.remove('pending');
   video.src = MOVIE_SRC;
   if (POSTER) video.poster = POSTER;
