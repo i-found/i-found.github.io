@@ -1359,8 +1359,13 @@ li.search { position: relative; }
       })]);
     }
 
+    /* 只有真带数据时才放 body。GET 里塞一个 body:null，iOS 的 WebKit 会直接拒绝，
+       表面看就是 Load failed —— 诊断页和自检里那些能通的请求都没有这个字段，
+       记录页却一直带着，这才是两边行为不一致的根源 */
     function viaFetch() {
-      return fetch(url, { method: method, headers: headers, body: payload });
+      var o = { method: method, headers: headers };
+      if (payload != null) o.body = payload;
+      return fetch(url, o);
     }
 
     /* fetch 被拒时的备用通道，写法与诊断页一致 */
