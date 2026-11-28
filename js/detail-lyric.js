@@ -249,6 +249,80 @@
     return main || stand;
   }
 
+  /* ---- lrclib.net 兜底 ----
+     上面手抄的几首是逐句校对过的，优先用；没收录的歌就去 lrclib 按「标题 + 歌手」
+     搜一条带时间轴的回来，走同一套解析。搜不到、网断了，就当这首没歌词，静默。 */
+  var LRCLIB_SEARCH = 'https://lrclib.net/api/search';
+  var CACHE_PREFIX = 'ssLyric.v1:';
+  var CACHE_TTL = 30 * 24 * 3600 * 1000; /* 歌词基本不变，存三十天够了 */
+  var CACHE_FAIL_TTL = 3600 * 1000;      /* 没搜到的记一小时，免得每开一次详情就打一次 */
+  var lyricMemo = {};   /* 标题 -> 歌词串 / null，这次会话里不再重复请求 */
+  var startSeq = 0;     /* 切歌、关详情都加一；异步回来的结果对不上号就丢掉 */
+  var fetchCtrl = null; /* 正在飞的那一个，切歌时中止 */
+
+  /* 详情页的作者写在「陈奕迅 · 2006/11/11」里，取前半截 */
+  function artistOf() {
+    var m = document.getElementById('homeDetailMeta');
+    var s = m ? (m.textContent || '') : '';
+    return s.split('·')[0].trim();
+  }
+
+  function readCache(key) {
+    if (Object.prototype.hasOwnProperty.call(lyricMemo, key)) return lyricMemo[key];
+    try {
+      var raw = localStorage.getItem(CACHE_PREFIX + key);
+      var obj = raw ? JSON.parse(raw) : null;
+      if (!obj) return undefined;
+      var ttl = obj.text ? CACHE_TTL : CACHE_FAIL_TTL;
+      if (Date.now() - (obj.ts || 0) > ttl) { localStorage.removeItem(CACHE_PREFIX + key); return undefined; }
+      lyricMemo[key] = obj.text || null;
+      return lyricMemo[key];
+    } catch (e) { return undefined; }
+  }
+
+  function writeCache(key, text) {
+    lyricMemo[key] = text || null;
+    try {
+      localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ text: text || null, ts: Date.now() }));
+    } catch (e) {}
+  }
+
+  /* 同名歌在 lrclib 里往往十几条：优先挑时长跟手上这个录音最接近的。
+     差太多说明是另一个版本（前奏长度都不同），宁可不套也不要整首错位 */
+  function pickCandidate(list, dur) {
+    var best = null;
+    var bestDiff = Infinity;
+    (list || []).forEach(function (it) {
+      if (!it || it.instrumental || !it.syncedLyrics) return;
+      var d = typeof it.duration === 'number' && dur ? Math.abs(it.duration - dur) : Infinity;
+      if (!best || d < bestDiff) { best = it; bestDiff = d; }
+    });
+    if (best && dur && bestDiff > 12) return null;
+    return best;
+  }
+
+  function fetchLyric(key, seq) {
+    var artist = artistOf();
+    var url = LRCLIB_SEARCH + '?track_name=' + encodeURIComponent(key) +
+              (artist ? '&artist_name=' + encodeURIComponent(artist) : '');
+    if (fetchCtrl) { try { fetchCtrl.abort(); } catch (e) {} }
+    var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    fetchCtrl = ctrl;
+    fetch(url, { signal: ctrl ? ctrl.signal : undefined, headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (list) {
+        if (seq !== startSeq) return; /* 期间切歌了，这份结果作废 */
+        var dur = audio && isFinite(audio.duration) ? audio.duration : 0;
+        var hit = pickCandidate(list, dur);
+        if (!hit) { writeCache(key, null); return; }
+        writeCache(key, hit.syncedLyrics);
+        beginTicker(hit.syncedLyrics); /* 已经唱到中段也无妨，tick 直接按当前进度落位 */
+      })
+      .catch(function () {
+        if (seq !== startSeq) return;
+      });
+  }
+
   /* 露出来的条件：详情开着、这首有歌词、当前这一拍确实有一句在唱、而且在放。
      暂停就淡出去，恢复播放再淡回来——进度没动，所以接得上。
      收的时候不用 hidden 硬切，先挂 is-off 走完 .55s 过渡，再彻底 display:none */
@@ -323,6 +397,8 @@
 
   function stop() {
     if (timer) { clearInterval(timer); timer = null; }
+    startSeq++; /* 关掉之后回来的请求结果直接作废 */
+    if (fetchCtrl) { try { fetchCtrl.abort(); } catch (e) {} fetchCtrl = null; }
     lines = null;
     audio = null;
     mainFound = false;
@@ -332,33 +408,47 @@
     syncVisible(false);
   }
 
-  function start() {
-    var name = '';
-    var t = document.getElementById('homeDetailTitle');
-    if (t) name = (t.textContent || '').trim();
-    mainFound = false;
-    audio = pickAudio();
-    if (!LRC[name] && audio) {
-      var src = audio.currentSrc || audio.src || '';
-      try { src = decodeURIComponent(src); } catch (e) {}
-      /* 现场版 / 伴奏 / remix 的时间轴跟原版对不上，按文件名硬套只会词画不同步，
-         这类干脆不套。同名不同版本（比如《爱你》和《爱你(Live)》）靠这条挡住 */
-      var variant = /live|伴奏|純音樂|纯音乐|remix/i;
-      if (!variant.test(name) && !variant.test(src)) {
-        Object.keys(LRC).some(function (k) {
-          if (src.indexOf(k) >= 0) { name = k; return true; }
-          return false;
-        });
-      }
-    }
-    lines = LRC[name] ? parseLrc(LRC[name]) : null;
-    if (!lines || !lines.length) { stop(); return; }
+  /* 拿到歌词串之后接上计时器；传 null 表示这首没词，收起来等下一首 */
+  function beginTicker(text) {
+    if (timer) { clearInterval(timer); timer = null; }
+    lines = text ? parseLrc(text) : null;
+    if (!lines || !lines.length) { lines = null; hasLine = false; syncVisible(false); return; }
     hasLine = false;
     /* 不能写 -1：空档期算出来的下标正好也是 -1，那样第一帧会被当成
        「没变化」跳过，三行一直是上一次的残留 */
     idx = -99;
     tick();
     timer = setInterval(tick, 180);
+  }
+
+  function start() {
+    var name = '';
+    var t = document.getElementById('homeDetailTitle');
+    if (t) name = (t.textContent || '').trim();
+    startSeq++;
+    var seq = startSeq;
+    mainFound = false;
+    audio = pickAudio();
+    var variant = false;
+    if (!LRC[name] && audio) {
+      var src = audio.currentSrc || audio.src || '';
+      try { src = decodeURIComponent(src); } catch (e) {}
+      /* 现场版 / 伴奏 / remix 的时间轴跟原版对不上，按文件名硬套只会词画不同步，
+         这类干脆不套。同名不同版本（比如《爱你》和《爱你(Live)》）靠这条挡住 */
+      variant = /live|伴奏|純音樂|纯音乐|remix/i.test(name) || /live|伴奏|純音樂|纯音乐|remix/i.test(src);
+      if (!variant) {
+        Object.keys(LRC).some(function (k) {
+          if (src.indexOf(k) >= 0) { name = k; return true; }
+          return false;
+        });
+      }
+    }
+    if (LRC[name]) { beginTicker(LRC[name]); return; } /* 手抄的优先，已经校过时间 */
+    if (variant) { beginTicker(null); return; }         /* 现场版不硬套，也别拿去搜原版 */
+    var cached = readCache(name);
+    if (cached !== undefined) { beginTicker(cached); return; }
+    beginTicker(null);   /* 先清屏，等 lrclib 回来再补 */
+    fetchLyric(name, seq);
   }
 
   /* 挂载只跟着详情卡片走：开着就挂，关掉就重置 */
