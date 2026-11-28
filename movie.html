@@ -174,12 +174,13 @@ video::cue{
 
 </div>
 
+<script src="./hls.min.js"></script>
 <script>
 /* ============================================================
-   ①  片源直链（mp4，支持 Range）——例如 https://video.qzz.io/film.mp4
-       填了它就用原生播放器：断点续看、倍速、键盘快捷键都可用
+   ①  片源地址：优先 HLS（.m3u8），也兼容 mp4 直链
+       HLS 按 6 秒分片加载，只看当前区间，拖动不用重下整段
    ============================================================ */
-const MOVIE_SRC  = "https://8081-agrafhctdcmjwfm62plmrq5vbi.instabox.tech/My.Love.2021.mp4";
+const MOVIE_SRC  = "https://8081-agrafhctdcmjwfm62plmrq5vbi.instabox.tech/hls/index.m3u8";
 /* ============================================================
    ①-b  字幕地址（WebVTT，.vtt），留空则不带字幕
         直链模式下自动加载，右下角出现「字幕」按钮可开关
@@ -197,7 +198,7 @@ const EMBED_PORTRAIT = false;   // 竖屏片源填 true，按 9:16 收窄显示
    ③  可选：片名、副标题、封面图
    ============================================================ */
 const MOVIE_NAME = "My Love (2021)";
-const MOVIE_INFO = "1080p BluRay · H.264 / AAC · 中文字幕 · 原生播放器";
+const MOVIE_INFO = "1080p BluRay · H.264 / AAC · 中文字幕 · HLS 分片流";
 const POSTER     = "";
 /* ========================================================== */
 
@@ -224,8 +225,29 @@ if (EMBED_URL) {
   document.querySelector('.tip').textContent = '进度、画质、全屏由片源方播放器控制';
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
-  video.src = MOVIE_SRC;
   if (POSTER) video.poster = POSTER;
+  const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
+  if (isHls && window.Hls && window.Hls.isSupported()) {
+    const hls = new window.Hls({
+      maxBufferLength: 30,
+      maxMaxBufferLength: 60,
+      backBufferLength: 30,
+      enableWorker: true,
+      lowLatencyMode: false
+    });
+    hls.loadSource(MOVIE_SRC);
+    hls.attachMedia(video);
+    hls.on(window.Hls.Events.ERROR, (_, data) => {
+      if (!data.fatal) return;
+      if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+      else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+      else { flash('播放出错，请刷新重试'); hls.destroy(); }
+    });
+    window.__hls = hls;
+  } else {
+    // Safari / iOS 原生支持 HLS；mp4 直链走这里
+    video.src = MOVIE_SRC;
+  }
   if (SUBTITLE) {
     const tr = document.createElement('track');
     tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
