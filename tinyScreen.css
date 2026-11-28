@@ -324,7 +324,10 @@ font-weight: bolder;
     margin-top: 14px;
     margin-right: 14px;
     
-    width:414px;
+    /* 两列自适应：容器内容宽 898 时算出来每张 413，两列总占位 896，
+       比容器窄 2px。原来是死写 414，两列刚好顶满 898，遇到不同 DPR 的
+       像素取整就会把第二列挤到下一行（最后一张卡看着偏右、孤零零一行） */
+    width: calc(50% - 36px);
     height:414px;
     padding:14px;
     border-radius:22px;
@@ -365,7 +368,8 @@ font-weight: bolder;
     
     margin-top: 14px;
 
-    width:414px;
+    /* 同 .bookmark3：两列按容器百分比算，留 2px 余量避免换行 */
+    width: calc(50% - 36px);
     height:414px;
     padding:14px;
     border-radius:22px;
