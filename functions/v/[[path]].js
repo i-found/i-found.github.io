@@ -1,9 +1,9 @@
 const ORIGIN = "https://8081-agrafhctdcmjwfm62plmrq5vbi.instabox.tech";
 
 export async function onRequest(context) {
-  const { request, params } = context;
+  const { request } = context;
   const url = new URL(request.url);
-  const path = (params.path || []).join("/");
+  const path = url.pathname.replace(/^\/v\/?/, "");
   const target = `${ORIGIN}/${path}${url.search}`;
 
   if (request.method !== "GET" && request.method !== "HEAD") {
