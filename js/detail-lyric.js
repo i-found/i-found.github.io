@@ -209,6 +209,23 @@
   var ss = document.getElementById('screensaver');
   var box = document.getElementById('ssLyric');
   var detail = document.getElementById('homeDetail');
+
+  /* 排查用：控制台敲 __ssLyricDebug() 能看到当前挂到哪路音频、命中哪份歌词 */
+  window.__ssLyricDebug = function () {
+    var t = document.getElementById('homeDetailTitle');
+    var name = t ? (t.textContent || '').trim() : '';
+    return {
+      标题: name,
+      命中手抄: lrcKey ? lrcKey(name) : 'n/a',
+      歌词行数: lines ? lines.length : 0,
+      音频: audio ? (fileName(audio) + ' @' + audio.currentTime.toFixed(1) + (audio.paused ? ' 停着' : ' 在放')) : '没挂上',
+      在播放: !!audio && !audio.paused && !audio.ended,
+      歌词块可见: !!box && !box.hidden,
+      当前行: idx,
+      元素: { 全屏层: !!ss, 歌词块: !!box, 详情层: !!detail }
+    };
+  };
+
   if (!ss || !box || !detail) return;
 
   var rows = box.querySelectorAll('.ss-lyric-row');
@@ -224,6 +241,24 @@
   /* 详情层里那个 <audio> 是替身：preload 被设成 none 并且一直停着，
      真正出声的是首页卡片里同名文件那一个（详情页的圆按钮也点在它上面）。
      跟着出声的走，在外面点播放、按快捷键暂停，歌词才对得上 */
+  /* 标题、文件名里偶尔混个全角空格、零宽字符，或者大小写不同，
+     直接拿字符串比就会漏掉，统一抹干净再对 */
+  function norm(s) {
+    return (s || '').replace(/[\s\u3000\u200b-\u200f\ufeff]/g, '').toLowerCase();
+  }
+
+  /* 归一化之后到 LRC 里找键，返回原来的键名 */
+  function lrcKey(name) {
+    var n = norm(name);
+    if (!n) return null;
+    var hit = null;
+    Object.keys(LRC).some(function (k) {
+      if (norm(k) === n) { hit = k; return true; }
+      return false;
+    });
+    return hit;
+  }
+
   function fileName(a) {
     var f = (a.getAttribute('src') || a.src || a.currentSrc || '').split('/').pop();
     try { f = decodeURIComponent(f); } catch (e) {}
@@ -231,16 +266,33 @@
   }
 
   function mainAudioByFile(fn) {
+    var want = norm(fn);
     var found = null;
     document.querySelectorAll('audio').forEach(function (a) {
       /* 详情层里的替身不算 */
       if (a.closest && a.closest('[class^="detailMusic"]')) return;
-      if (fileName(a) === fn) found = a;
+      if (norm(fileName(a)) === want) found = a;
     });
     return found;
   }
 
+  /* 最可靠的一条：谁真的在出声就跟谁。详情层的结构、替身 audio 的命名
+     怎么变都不影响，只要页面里有一路在放 */
+  function audibleAudio() {
+    var list = document.querySelectorAll('audio');
+    var spare = null;
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
+      if (a.paused || a.ended) continue;
+      if (a.closest && a.closest('[class^="detailMusic"]')) { if (!spare) spare = a; continue; }
+      return a;
+    }
+    return spare;
+  }
+
   function pickAudio() {
+    var live = audibleAudio();
+    if (live) { mainFound = true; return live; }
     var wrap = document.querySelector('.detail-player-wrap:not([hidden])');
     var stand = wrap ? wrap.querySelector('audio') : null;
     if (!stand) return null;
@@ -384,8 +436,11 @@
 
   function tick() {
     if (!lines) return;
-    /* 详情刚打开时卡片的播放器可能还没建好，没挂上主 audio 就每一拍再找一次 */
-    if (!mainFound) audio = pickAudio() || audio;
+    /* 每一拍都重新认一次「谁在出声」：详情刚打开时播放器可能还没建好，
+       换歌、从详情页的圆按钮起播，也都由这一句兜住 */
+    var live = audibleAudio();
+    if (live) { audio = live; mainFound = true; }
+    else if (!mainFound) audio = pickAudio() || audio;
     var playing = !!audio && !audio.paused && !audio.ended;
     /* 暂停期间不推进下标，恢复播放时从停下的地方接着走 */
     if (playing) {
@@ -429,21 +484,25 @@
     var seq = startSeq;
     mainFound = false;
     audio = pickAudio();
+    /* 先按标题对一遍手抄的（抹掉空白、零宽字符再比，标题里藏了个看不见的字符也不会漏） */
+    var hit = lrcKey(name);
+    if (hit) { beginTicker(LRC[hit]); return; }
     var variant = false;
-    if (!LRC[name] && audio) {
+    if (audio) {
       var src = audio.currentSrc || audio.src || '';
       try { src = decodeURIComponent(src); } catch (e) {}
       /* 现场版 / 伴奏 / remix 的时间轴跟原版对不上，按文件名硬套只会词画不同步，
          这类干脆不套。同名不同版本（比如《爱你》和《爱你(Live)》）靠这条挡住 */
       variant = /live|伴奏|純音樂|纯音乐|remix/i.test(name) || /live|伴奏|純音樂|纯音乐|remix/i.test(src);
       if (!variant) {
+        var s = norm(src);
         Object.keys(LRC).some(function (k) {
-          if (src.indexOf(k) >= 0) { name = k; return true; }
+          if (s.indexOf(norm(k)) >= 0) { hit = k; return true; }
           return false;
         });
+        if (hit) { beginTicker(LRC[hit]); return; } /* 标题对不上但文件名对得上，也用它 */
       }
     }
-    if (LRC[name]) { beginTicker(LRC[name]); return; } /* 手抄的优先，已经校过时间 */
     if (variant) { beginTicker(null); return; }         /* 现场版不硬套，也别拿去搜原版 */
     var cached = readCache(name);
     if (cached !== undefined) { beginTicker(cached); return; }
