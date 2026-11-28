@@ -20,6 +20,8 @@ var mePlayer36 = mePlayer17;
 var mePlayer37 = mePlayer17;
 var mePlayer38 = mePlayer17;
 var mePlayer39 = mePlayer17;
+var mePlayer40 = mePlayer17;
+var mePlayer41 = mePlayer17;
 
 
 mePlayer({
@@ -634,6 +636,34 @@ mePlayer39({
     lrc: ''
   },
   target: '.detailMusic18',
+  autoplay: false
+})
+
+mePlayer40({
+  theme: 'mini',
+  music: {
+    src: 'https://media.meimei.qzz.io/Albums/others/坏女孩.mp3',
+    title: '坏女孩',
+    author: '徐良,小凌',
+    loop: true,
+    cover: './img/covers/坏女孩-cover.jpg',
+    lrc: ''
+  },
+  target: '.music40',
+  autoplay: false
+})
+
+mePlayer41({
+  theme: 'mini',
+  music: {
+    src: 'https://media.meimei.qzz.io/Albums/others/坏女孩.mp3',
+    title: '坏女孩',
+    author: '徐良,小凌',
+    loop: true,
+    cover: './img/covers/坏女孩-cover.jpg',
+    lrc: ''
+  },
+  target: '.detailMusic19',
   autoplay: false
 })
 
