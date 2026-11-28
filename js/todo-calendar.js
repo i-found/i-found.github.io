@@ -89,6 +89,39 @@
   function getToken() {
     try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
   }
+  /* ---------- 网络出口 ----------
+     先用 fetch；失败就等 600 毫秒用 XHR 再试一次，两次都失败才算真的失败。
+     起因是 iOS 上的 Chrome/Edge：页面刚加载或 App 还在预渲染时，fetch 会直接抛
+     Load failed，而同一时刻同一地址用 XHR 却能正常返回。多这一次重试，桌面端
+     和 Safari 完全不受影响（它们第一次就成功，根本走不到 XHR 那条路）。
+     返回统一成 { status, body }，调用处不用关心实际走的是哪条。 */
+  function fetchText(url, opts) {
+    return fetch(url, opts).then(function(r) {
+      return r.text().then(function(t) { return { status: r.status, body: t }; });
+    });
+  }
+  function xhrText(url, opts) {
+    return new Promise(function(resolve, reject) {
+      var x = new XMLHttpRequest();
+      try {
+        x.open((opts && opts.method) || 'GET', url, true);
+        var h = (opts && opts.headers) || {};
+        Object.keys(h).forEach(function(k) { try { x.setRequestHeader(k, h[k]); } catch (e) {} });
+        x.timeout = 20000;
+        x.onload = function() { resolve({ status: x.status, body: x.responseText }); };
+        x.onerror = function() { reject({ network: true, message: 'XHR 网络错误' }); };
+        x.ontimeout = function() { reject({ network: true, message: 'XHR 超时' }); };
+        x.send((opts && opts.body) || null);
+      } catch (e) { reject({ network: true, message: 'XHR 构造失败' }); }
+    });
+  }
+  function requestText(url, opts) {
+    return fetchText(url, opts).catch(function(first) {
+      return new Promise(function(done) { setTimeout(done, 600); })
+        .then(function() { return xhrText(url, opts); })
+        .catch(function() { throw first; });
+    });
+  }
   var syncState = { mode: '', tip: '仅保存在本机浏览器' };
   function setSync(mode, tip) {
     syncState = { mode: mode || '', tip: tip || '' };
@@ -114,19 +147,19 @@
     if (!token) { setSync('', '仅保存在本机浏览器'); return Promise.resolve(false); }
     clearTimeout(pushTimer);
     setSync('busy', '正在备份…');
-    return fetch(API_BASE + API_PATH, {
+    return requestText(API_BASE + API_PATH, {
       method: 'POST',
       headers: { 'X-Records-Key': token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ todos: data })
-    }).then(function(r) {
-      if (r.status === 401) throw { unauthorized: true };
-      if (!r.ok) throw { http: r.status };
+    }).then(function(res) {
+      if (res.status === 401) throw { unauthorized: true };
+      if (res.status < 200 || res.status >= 300) throw { http: res.status };
       setSync('ok', '已备份到云端');
       return true;
     }).catch(function(err) {
       if (err && err.unauthorized) setSync('warn', '密钥不正确，只保存在本机');
       else if (err && err.http) setSync('warn', '备份失败 ' + err.http + '，只保存在本机');
-      else setSync('warn', '连不上云端，只保存在本机');
+      else setSync('warn', '连不上云端，只保存在本机' + (err && err.message ? '（' + String(err.message).slice(0, 30) + '）' : ''));
       return false;
     });
   }
@@ -136,13 +169,11 @@
     lastPull = Date.now();
     setSync('busy', '正在同步…');
     /* 防缓存用时间戳参数，不用 cache:'no-store'：后者在部分手机浏览器上会让带自定义头的 GET 直接失败 */
-    fetch(API_BASE + API_PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
-      .then(function(r) {
-        if (r.status === 401) throw { unauthorized: true };
-        if (!r.ok) throw { http: r.status };
-        return r.text().then(function(txt) {
-          try { return JSON.parse(txt); } catch (e) { throw { parse: true }; }
-        });
+    requestText(API_BASE + API_PATH + '?_=' + Date.now(), { headers: { 'X-Records-Key': token } })
+      .then(function(res) {
+        if (res.status === 401) throw { unauthorized: true };
+        if (res.status < 200 || res.status >= 300) throw { http: res.status };
+        try { return JSON.parse(res.body); } catch (e) { throw { parse: true }; }
       })
       .then(function(d) {
         var cloud = (d && d.todos) || {};
@@ -184,6 +215,18 @@
         /* 卡片底下那行小字太小，第一次出问题弹一次，免得看不见 */
         if (!pullFailOnce) { pullFailOnce = true; toast('日历同步失败：' + reason); }
       });
+  }
+  /* 页面还没真正显示就发请求，iOS 上的 Chrome 大概率直接判失败（此时 App 在预渲染），
+     所以等可见了再拉 */
+  function pullWhenVisible() {
+    if (!getToken()) { setSync('', '仅保存在本机浏览器'); return; }
+    if (!document.hidden) { pull(); return; }
+    var onVis = function() {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', onVis);
+      pull();
+    };
+    document.addEventListener('visibilitychange', onVis);
   }
 
   /* ---------- 星期表头：今天那一列点个色 ---------- */
@@ -865,7 +908,9 @@
     buildFull();
     renderCard();
     setSync('', getToken() ? '正在同步…' : '仅保存在本机浏览器');
-    pull();
+    /* 首屏这次别急着发：页面还在后台/预渲染时 iOS 上的 Chrome 会判 Load failed，
+       等真正显示出来再拉，配合 requestText 的 XHR 兜底，两条路都留着 */
+    pullWhenVisible();
     /* 日期跨零点：回来切到前台时重画一次，别让「今天」停在昨天；
        顺带拉一次云端，手机上刚改的计划切到电脑就能看到 */
     document.addEventListener('visibilitychange', function() {

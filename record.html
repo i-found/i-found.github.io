@@ -1313,6 +1313,42 @@ li.search { position: relative; }
       opts.body = JSON.stringify(body);
       headers['Content-Type'] = 'application/json';
     }
+    var url = API_BASE + path;
+
+    /* 统一处理响应：401 和 HTTP 错误都抛带 status 的 Error，成功则返回解析好的 JSON */
+    function handle(status, text) {
+      if (status === 401) {
+        var err = new Error('密钥不正确');
+        err.status = 401;
+        throw err;
+      }
+      if (status < 200 || status >= 300) {
+        var e2 = new Error('HTTP ' + status);
+        e2.status = status;
+        throw e2;
+      }
+      try { return JSON.parse(text); } catch (e) { return {}; }
+    }
+
+    /* fetch 被拒时的备用通道。iOS 上的 Chrome/Edge/夸克在页面刚加载、App 还在预渲染时，
+       同一地址 fetch 报 Load failed，XHR 却能正常返回——诊断页里已经验证过多次 */
+    function viaXHR() {
+      return new Promise(function(resolve, reject) {
+        var x = new XMLHttpRequest();
+        try {
+          x.open(method, url, true);
+          Object.keys(headers).forEach(function(k) {
+            try { x.setRequestHeader(k, headers[k]); } catch (e) {}
+          });
+          x.timeout = 20000;
+          x.onload = function() { resolve({ status: x.status, text: x.responseText }); };
+          x.onerror = function() { reject({ network: true, message: 'XHR 网络错误' }); };
+          x.ontimeout = function() { reject({ timeout: true, message: 'XHR 超时' }); };
+          x.send(opts.body || null);
+        } catch (e) { reject({ network: true, message: 'XHR 构造失败' }); }
+      });
+    }
+
     /* 以前没有超时：网络到 Cloudflare 卡住时请求会一直挂着，状态永远停在「同步中…」。
        现在 20 秒没有响应就掐断，至少能告诉用户是网络问题，而不是假装还在同步。 */
     var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -1323,19 +1359,9 @@ li.search { position: relative; }
     }
     var done = function() { if (timer) { clearTimeout(timer); timer = null; } };
 
-    return fetch(API_BASE + path, opts).then(function(res) {
+    return fetch(url, opts).then(function(res) {
       done();
-      if (res.status === 401) {
-        var err = new Error('密钥不正确');
-        err.status = 401;
-        throw err;
-      }
-      if (!res.ok) {
-        var e2 = new Error('HTTP ' + res.status);
-        e2.status = res.status;
-        throw e2;
-      }
-      return res.json();
+      return res.text().then(function(t) { return handle(res.status, t); });
     }, function(err) {
       done();
       if (err && err.name === 'AbortError') {
@@ -1343,9 +1369,16 @@ li.search { position: relative; }
         e3.timeout = true;
         throw e3;
       }
-      var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误'));
-      e4.network = true;
-      throw e4;
+      /* 第一次失败先别下结论：等 600 毫秒用 XHR 再走一遍，通了就当没事 */
+      return new Promise(function(r) { setTimeout(r, 600); })
+        .then(viaXHR)
+        .then(function(res) { return handle(res.status, res.text); })
+        .catch(function(again) {
+          if (again && again.status) throw again;   /* 401 / HTTP 错误原样上抛 */
+          var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误'));
+          e4.network = true;
+          throw e4;
+        });
     });
   }
 
