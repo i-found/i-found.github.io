@@ -91,9 +91,15 @@
   }
 
   function render(i) {
-    var pre = i > 0 ? lines[i - 1] : null;
-    var cur = i >= 0 ? lines[i] : null;
-    var next = lines[i + 1] || null;
+    /* 前奏那二十几秒下标是 -1，照实渲染就只剩孤零零一行暗字，看着像坏了。
+       这里把下标先钉在 0，第一句垫在当前行位置上、只给六成亮度当预告，
+       真唱到它才升到全亮——既不会空着，也不会提前抢成「当前句」 */
+    var soon = i < 0;
+    var k = soon ? 0 : i;
+    var pre = k > 0 ? lines[k - 1] : null;
+    var cur = lines[k];
+    var next = lines[k + 1] || null;
+    rows[1].className = 'ss-lyric-row is-cur' + (soon ? ' is-soon' : '');
     rows[0].textContent = pre ? pre.text : '';
     rows[1].textContent = cur ? cur.text : '';
     rows[2].textContent = next ? next.text : '';
@@ -139,6 +145,13 @@
     }
     lines = LRC[name] ? parseLrc(LRC[name]) : null;
     if (!lines || !lines.length) { stop(); return; }
+    /* 进全屏就把歌放上：点放大按钮、双击封面本来就是用户手势，
+       这时 play() 不会被浏览器拦。不主动放的话音频一直是暂停的，
+       currentTime 卡在 0，歌词永远停在第一句，看着就是「不会动」 */
+    if (audio && audio.paused) {
+      var pr = audio.play();
+      if (pr && pr.catch) pr.catch(function () {});
+    }
     box.hidden = false;
     /* 不能写 -1：前奏还没到第一句时算出来的下标正好也是 -1，
        那样第一帧会被当成「没变化」跳过，三行一直是空的 */
