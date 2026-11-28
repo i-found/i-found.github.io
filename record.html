@@ -1380,7 +1380,10 @@ li.search { position: relative; }
         .then(function(res) { return handle(res.status, res.text); })
         .catch(function(again) {
           if (again && again.status) throw again;   /* 401 / HTTP 错误原样上抛 */
-          var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误'));
+          /* 带上页面域名和接口域名：如果两者不同源，带自定义头的请求会先走跨域预检，
+             Worker 不返回 CORS 头时就是 Load failed，一眼能看出来 */
+          var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误') +
+            '｜页面 ' + location.host + ' → 接口 ' + API_BASE.replace(/^https?:\/\//, ''));
           e4.network = true;
           throw e4;
         });
