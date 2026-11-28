@@ -731,19 +731,16 @@
   .todo-panel-title { font-size: 18px; }
   .todo-panel-sub { display: none; }
   .todo-week { padding: 10px 0 6px; }
-  .todo-panel-head { gap: 10px; flex-wrap: wrap; padding-right: 46px; }
-  /* 铺满整屏后点不到「外面」，右上角放一颗关闭按钮 */
+  .todo-panel-head { gap: 10px; flex-wrap: wrap; }
+  /* 铺满整屏后点不到「外面」，右上角放一颗关闭按钮。
+     不脱离文档流：它就排在「导出」后面，永远跟工具按钮同一行、同一高度 */
   .todo-btn.todo-panel-x {
     display: inline-flex;
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    z-index: 3;
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
     padding: 0;
     border: 0;
-    border-radius: 12px;
+    border-radius: 15px;
     background: #FFF1F1;
     color: #FF6F6F;
   }
