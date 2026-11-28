@@ -202,7 +202,6 @@
 .todo-preview-i.is-done::before { background: #2ECC71; }
 .todo-preview-i.is-more { padding-left: 0; color: #C0C0C0; }
 .todo-preview-i.is-more::before { display: none; }
-.todo-preview-empty { grid-column: 1 / -1; color: #BCBCBC; }
 
 /* ===== 全屏月历 ===== */
 .todo-full {

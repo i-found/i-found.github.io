@@ -345,7 +345,7 @@ function altURL(url) {
   /* 预览：一行三条，最多九条；超过九条第 9 格放省略号，
      每条前面一个小圆点——没做完粉红，做完绿色 */
   function previewHtml(list) {
-    if (!list.length) return '<span class="todo-preview-empty">点一下这块，打开日历写今天要做的事</span>';
+    if (!list.length) return '';
     var max = 9;
     var show = list.length > max ? max - 1 : list.length;
     var html = '';
