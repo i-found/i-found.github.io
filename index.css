@@ -102,6 +102,18 @@ margin: 0px;
           font-display: block;
 }
 
+/* 全屏壁纸页歌词用的手写体：跟专辑播放页的歌词是同一款（狮尾四季春加糖 ExtraLight）。
+   歌词内容来自接口、字集不可预知，没法子集化，只能用全字库（woff2 4.9MB）。
+   好在 @font-face 只是声明，元素不显示时浏览器不会去下载——只有真正出歌词才拉一次，
+   之后走缓存。font-display:swap 保证没下完之前先用系统字体顶上，不会白屏等字。 */
+@font-face {
+    font-family: 'SweiLyric';
+          src: url('./font/SweiSpringSugarCJKtc-ExtraLight-full.woff2') format('woff2');
+          font-weight: normal;
+          font-style: normal;
+          font-display: swap;
+}
+
 .test-font1{
 
   color:pink;
@@ -1168,18 +1180,20 @@ to{opacity:0; transform:scale(1.26); filter:blur(3px);}
 }
 /* flex 会盖掉 hidden 的 display:none，这条必须留着，否则没歌词的歌也会占位 */
 .screensaver-lyric[hidden]{display:none;}
+/* 字号、字重、字体跟专辑播放页的歌词逐条对齐（那边是 .lyric ul li 15px / .active 18px 粗体），
+   这样同一个词在播放页和壁纸页看起来是同一个样子 */
 .ss-lyric-row{
-  margin:0; min-height:1.4em; max-width:100%;
-  font-size:clamp(15px,1.5vw,21px); line-height:1.4;
-  font-family:'PingFang SC','Microsoft YaHei',sans-serif;
-  letter-spacing:.01em;
+  margin:0; min-height:1.9em; max-width:100%;
+  font-size:15px; line-height:1.9;
+  font-family:'SweiLyric','SweiSpringSugarCJKtc-ExtraLight','PingFang SC','Microsoft YaHei',sans-serif;
+  letter-spacing:0;
   opacity:.34;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   transition:opacity .45s ease, font-size .45s ease;
 }
 .ss-lyric-row.is-cur{
-  opacity:1; font-weight:600;
-  font-size:clamp(20px,2.1vw,29px);
+  opacity:1; font-weight:bold;
+  font-size:18px;
 }
 @media (prefers-reduced-motion:reduce){
   .ss-lyric-row{transition-duration:.01s;}
