@@ -475,8 +475,11 @@ font-weight: bolder;
 
   }
 
+  /* 每行第二张卡：间距放在它左侧。原来写在右侧，正好顶到容器外面，
+     于是左卡 margin-right 又是 0，两列就贴在一起了 */
   .new2{
-  margin-right: 14px;
+  margin-left: 14px;
+  margin-right: 0px;
 
 }
 
@@ -663,22 +666,27 @@ font-weight: bolder;
   /* 手机端日历卡：和上面两张卡一样大（898×536），单独占一整行，紧跟「宜自律」那张卡往下排。
      卡片位置由 index.html 末尾那段小脚本搬，桌面布局不受影响 */
   .todo-card.bookmark5{
-    float:none;
-    clear:both;
+    /* 跟着整页的 float 排版走（不能 clear:both，也不能当普通块 ——
+       这两种写法都会把 margin-top 吃掉，卡片就和上面那张贴在一起） */
+    float:left;
     width:898px;
     height:536px;
     min-height:536px;
     margin:14px 0 0 0;
   }
-  .todo-card .todo-card-body{padding:28px 48px 22px;}
-  .todo-eyebrow{font-size:13px; letter-spacing:2px;}
-  .todo-big{font-size:64px; margin-top:4px;}
-  .todo-month{font-size:14px;}
-  .todo-mini-head{width:640px; margin:20px auto 4px; font-size:12px;}
+  /* 卡里所有文字都显式给 line-height：这里会继承到页面上 50px 的行高，
+     字号小、行高却很大，内容就顶出卡片底部把「今天还没有计划」裁掉了 */
+  .todo-card .todo-card-body{padding:20px 40px 18px; line-height:1.4;}
+  .todo-eyebrow{font-size:13px; line-height:1.4; letter-spacing:2px;}
+  .todo-big{font-size:58px; line-height:1; margin-top:2px;}
+  .todo-card-side{margin-top:0;}
+  .todo-month{font-size:14px; line-height:1.4;}
+  .todo-mini-head{width:640px; margin:14px auto 2px; font-size:12px; line-height:1.4;}
   .todo-mini{width:640px; margin:0 auto; gap:2px 0;}
-  .todo-mini span{width:44px; height:44px; font-size:15px;}
-  .todo-card-foot{padding-top:12px;}
-  .todo-count{font-size:14px;}
+  .todo-mini span{width:42px; height:42px; font-size:14px; line-height:1;}
+  .todo-card-foot{padding-top:10px; line-height:1.4;}
+  .todo-count{font-size:14px; line-height:1.4; margin-bottom:6px;}
   .todo-preview{font-size:13px; line-height:1.6;}
-  .todo-cloud{margin-top:2px;}
+  .todo-cloud{margin-top:2px; line-height:1.4; min-height:0;}
+  .todo-sync-word{line-height:1.4;}
 }
