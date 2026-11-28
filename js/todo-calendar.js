@@ -388,6 +388,11 @@ function altURL(url) {
       + '</button>'
       + '<button type="button" class="todo-btn" data-act="import">导入</button>'
       + '<button type="button" class="todo-btn" data-act="export">导出</button>'
+      /* 手机上日历铺满整屏，没有空白处可点，只能靠这个按钮关掉 */
+      + '<button type="button" class="todo-btn icon todo-panel-x" data-act="close" aria-label="关闭日历">'
+      + '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none"'
+      + ' stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+      + '</button>'
       + '</div>'
       + '</div>'
       + '<div class="todo-week" id="todoWeek"></div>'
@@ -411,6 +416,7 @@ function altURL(url) {
         else if (act === 'next') shiftMonth(1);
         else if (act === 'export') exportMarkdown();
         else if (act === 'import') pickMarkdown();
+        else if (act === 'close') closeFull();
         else if (act === 'sync') {
           if (!getToken()) { toast('还没填密钥，先去记录页填一下'); return; }
           pull();

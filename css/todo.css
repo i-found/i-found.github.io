@@ -288,6 +288,9 @@
   padding: 0;
 }
 .todo-btn.icon svg { display: block; width: 18px; height: 18px; }
+/* 关闭日历那颗只在手机上出现：桌面点面板外面就能关，右上角不用多一个按钮。
+   选择器要带上 .todo-btn，权重才压得住上面的 .todo-btn.icon */
+.todo-btn.todo-panel-x { display: none; }
 .todo-btn.primary {
   border-color: transparent;
   background: #FF8B8B;
@@ -718,6 +721,7 @@
 @media screen and (max-width: 1080px) {
   .todo-full { padding: 0; background: #fff; }
   .todo-panel {
+    position: relative;
     width: 100%;
     height: 100%;
     border-radius: 0;
@@ -727,14 +731,66 @@
   .todo-panel-title { font-size: 18px; }
   .todo-panel-sub { display: none; }
   .todo-week { padding: 10px 0 6px; }
-  .todo-panel-head { gap: 10px; flex-wrap: wrap; }
+  .todo-panel-head { gap: 10px; flex-wrap: wrap; padding-right: 46px; }
+  /* 铺满整屏后点不到「外面」，右上角放一颗关闭按钮 */
+  .todo-btn.todo-panel-x {
+    display: inline-flex;
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 3;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: #FFF1F1;
+    color: #FF6F6F;
+  }
+  .todo-panel-x:hover { background: #FFE4E4; }
+  .todo-panel-x svg { width: 16px; height: 16px; }
   .todo-panel-tools { gap: 6px; margin-left: auto; }
   .todo-btn { height: 30px; padding: 0 10px; font-size: 12px; }
   .todo-btn.icon { width: 30px; padding: 0; }
   .todo-btn.icon svg { width: 16px; height: 16px; }
   .todo-grid { gap: 6px; }
-  .todo-cell { padding: 6px; border-radius: 10px; }
-  .todo-cell-list { display: none; }
+  /* 日期格改成上下两块：日期（和项数）在上，计划条目在下——
+     手机上一格只有 46px 宽，横排塞不下，竖排才看得见内容 */
+  .todo-cell {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 4px 5px;
+    border-radius: 10px;
+  }
+  .todo-cell-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    align-self: auto;
+  }
+  .todo-cell .todo-cell-d { font-size: 12px; }
+  .todo-cell .todo-cell-tag { width: 12px; height: 12px; font-size: 7px; }
+  .todo-cell-list {
+    display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    margin-top: 3px;
+    padding-top: 0;
+  }
+  .todo-cell-i {
+    font-size: 9px;
+    line-height: 12px;
+    height: 12px;
+    padding-left: 7px;
+  }
+  .todo-cell-i::before { width: 3px; height: 3px; top: 4.5px; }
+  .todo-cell-list.has-more::after {
+    left: 7px;
+    bottom: -4px;
+    font-size: 9px;
+    line-height: 10px;
+  }
   .todo-day-card { max-height: 84vh; }
 
   /* 首页卡片：小屏也是同一块，字号收一点 */
