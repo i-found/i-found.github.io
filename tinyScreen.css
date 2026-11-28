@@ -659,32 +659,4 @@ font-weight: bolder;
   .Navi-Bar .nav-search.open{width:440px;}
   .Navi-Bar .nav-search input{right:62px; top:2px; width:370px; height:52px; padding:0 24px; font-size:26px; border-radius:26px;}
   .nav-search-results{top:62px; width:440px;}
-
-  /* 手机端把日历卡挪到「宜自律」右边，和它一样大（228×488）：
-     视频 442 + 宜自律 180 + 日历 228 = 850，加上卡片自身左右各 24 的内边距，
-     正好把 898 这一行填满。卡片位置由 index.html 末尾那段小脚本搬，桌面不受影响 */
-  .bookmark2{width:622px;}
-  .bookmark2-left{width:442px;}
-  .bookmark2-left img{width:100%; height:488px; object-fit:cover; left:0;}
-  .bookmark2-right{width:180px;}
-  .bookmark2-right ul li{margin-left:47px;}
-
-  .todo-card.bookmark5{
-    float:right;
-    width:228px;
-    height:488px;
-    min-height:488px;
-    margin:14px 0 0 0;
-  }
-  .todo-card .todo-card-body{padding:12px 12px 10px;}
-  .todo-eyebrow{font-size:10px; letter-spacing:1px;}
-  .todo-big{font-size:34px; margin-top:2px;}
-  .todo-month{font-size:11px;}
-  .todo-mini-head{margin-top:10px;}
-  .todo-mini span{width:24px; height:24px; font-size:11px;}
-  .todo-card-foot{padding-top:8px;}
-  .todo-count{font-size:11px; margin-bottom:4px;}
-  .todo-preview{grid-template-columns:repeat(1, minmax(0,1fr)); font-size:11px; line-height:1.5; max-height:4.5em; overflow:hidden;}
-  .todo-cloud{margin-top:4px;}
-  .todo-sync-word{font-size:10px;}
 }

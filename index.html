@@ -139,7 +139,7 @@
     <link rel="stylesheet" href="main.css?v=4f4913e9">
     <link rel="stylesheet" href="index.css?v=25abb1bb">
     <link rel="stylesheet" href="css/todo.css?v=56a23440">
-    <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=86f6b59d" />
+    <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=60be4095" />
     <link rel="icon" href="./img/ico.png?v=c6aeb3b5" type="image/x-icon">
   </head>
   <body onload="showDT()">
@@ -190,7 +190,7 @@
       </a>
 
       <!-- 站点版本号：每次推送 +1，刷新后看这里就能确定是不是最新版本 -->
-      <span class="site-version" id="siteVersion">V1.11.25</span>
+      <span class="site-version" id="siteVersion">V1.11.24</span>
 
       <ul>
         <li><a class="buttom first" href="https://i-found.github.io/">首页</a></li>
@@ -1545,24 +1545,7 @@ if(window.TodoCalendar) TodoCalendar.mount(document.getElementById("todoCard"));
 })();
 </script>
 <script>
-(function(){ if(window.__todoHomeBound) return; window.__todoHomeBound=true;
-/* 手机端把日历卡搬到「宜自律」右边（先记住原位，宽屏时放回去），桌面布局一点不动 */
-var card=document.getElementById("todoCard"), bar=document.querySelector(".bookmark2");
-if(card&&bar){
-  var home={parent:card.parentNode, next:card.nextElementSibling};
-  var mq=window.matchMedia("(max-width: 1080px)");
-  var place=function(){
-    if(mq.matches){
-      if(card.previousElementSibling!==bar) bar.insertAdjacentElement("afterend",card);
-    } else if(card.parentNode!==home.parent){
-      home.parent.insertBefore(card,home.next);
-    }
-  };
-  place();
-  if(mq.addEventListener) mq.addEventListener("change",place);
-  else if(mq.addListener) mq.addListener(place);
-}
-})();
+(function(){ if(window.__srcSyncBound) return; })();
 </script>
 
 
