@@ -149,7 +149,7 @@
     <link rel="stylesheet" href="./dist/meplayer.css?v=94312007">
     <link rel="stylesheet" href="main.css?v=4f4913e9">
     <link rel="stylesheet" href="index.css?v=25abb1bb">
-    <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=9439042e" />
+    <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=60be4095" />
     <link rel="icon" href="./img/ico.png?v=c6aeb3b5" type="image/x-icon">
   </head>
   <body onload="showDT()">
@@ -1314,9 +1314,9 @@ li.search { position: relative; }
   }
 
   // ========== D1 云端 API（每条记录单独读写，不再整文件覆盖）==========
-  /* 接口地址的两种写法都保留。自检里相对路径能通、绝对地址不通，可主请求换成相对路径
-     又失败过，说明这台 WebView 的行为没法靠推理确定。那就别再猜：两种地址各接 fetch
-     和 XHR，四条路依次试，谁先成功就用谁，全失败时才报错并把每条的结果列出来。 */
+  /* 接口地址两种写法都保留：部分手机浏览器会把页面里指向本站的绝对 URL 判成
+     Load failed，相对路径却正常。所以两种地址各接 fetch 和 XHR，四条路依次试，
+     谁先成功就用谁，全失败时才报错并把每条的结果列出来。 */
   function apiPaths(path) {
     var rel = path.charAt(0) === '/' ? path : '/' + path;
     rel += (rel.indexOf('?') < 0 ? '?_=' : '&_=') + Date.now();   /* 顺带防缓存 */

@@ -13,8 +13,8 @@
   var STORE_KEY = 'suihe_todos';
   var TOKEN_KEY = 'suihe_records_key';           /* 与 record.html 共用 */
   var API_BASE = 'https://meimei.qzz.io';        /* 与 record.html 共用 */
-/* 接口地址：同源时用相对路径。iOS 上的 Chrome/Edge 会把页面里指向本站的绝对 URL
-   请求判成 Load failed，而 /api/... 这种相对路径稳定能通（记录页自检已验证）。
+/* 接口地址：同源时优先用相对路径。部分手机浏览器会把页面里指向本站的绝对 URL
+   请求判成 Load failed，而 /api/... 这种相对路径正常。
    判断用 host 而不用 location.origin —— 部分 WebView 里 origin 会返回 null。 */
 function onApiHost() {
   try { return String(location.host || '').toLowerCase() === 'meimei.qzz.io'; }

@@ -78,7 +78,7 @@
     float:left;
     list-style: none;
 
-    margin-left:130px;
+    margin-left:40px;
 
   }
 
@@ -96,7 +96,7 @@
     height: 100px;
     text-align:center;
 
-    margin: 0 8px;
+    margin: 0 6px;
 
   }
 
@@ -650,4 +650,13 @@ font-weight: bolder;
   /* 小屏导航栏高 100px，详情和卡片的滚动留白要比它大，否则会被导航栏盖住 */
   .home-detail{scroll-margin-top:120px; margin-top:120px; width:898px;}
   .bookmark3,.bookmark4{scroll-margin-top:120px;}
+
+  /* 右上角搜索：原来只有 30px，整页在手机上还会按比例缩小，看着就剩一个小点。
+     放大到和导航文字（40px）一个量级，导航左移后再给它留出位置，两边不再互相挤 */
+  .Navi-Bar .nav-search{top:22px; width:56px; height:56px;}
+  .Navi-Bar .nav-search-toggle{right:0; top:0; width:56px; height:56px;}
+  .Navi-Bar .nav-search-toggle svg{width:44px; height:44px; stroke-width:1.8;}
+  .Navi-Bar .nav-search.open{width:440px;}
+  .Navi-Bar .nav-search input{right:62px; top:2px; width:370px; height:52px; padding:0 24px; font-size:26px; border-radius:26px;}
+  .nav-search-results{top:62px; width:440px;}
 }
