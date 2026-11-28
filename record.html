@@ -6,7 +6,7 @@
          真正可靠的是用 ?v= 换地址（换地址一定重新下载） -->
     <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
-    <title>记录 | 随时都要一起 · B20</title>
+    <title>记录 | 随时都要一起 · B21</title>
     <!-- 音乐点击播放插件，要提上来，不知道为什么会影响到bookmark1的时间展示 -->
     <script type="text/javascript">
     window.onload = function(){
@@ -1179,7 +1179,7 @@ li.search { position: relative; }
 <!-- ========== 同步设置弹窗 ========== -->
 <div class="modal-overlay" id="syncModal">
   <div class="modal-content sync-modal-content">
-    <h3>云端同步设置 <span style="font-size:11px;font-weight:500;color:#fff;background:#e8734a;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle">B20</span></h3>
+    <h3>云端同步设置 <span style="font-size:11px;font-weight:500;color:#fff;background:#e8734a;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle">B21</span></h3>
     <p class="sync-desc">配置密钥后，记录将自动同步至云端。</p>
     <label class="token-label" for="githubToken">密钥信息</label>
     <!-- 密钥框打开这个弹窗时才插进来：页面里长期挂着 type=password，浏览器会把
@@ -1314,15 +1314,18 @@ li.search { position: relative; }
   }
 
   // ========== D1 云端 API（每条记录单独读写，不再整文件覆盖）==========
-  /* 接口地址：同源时一律用相对路径。
-     iOS 上的 Chrome/Edge 会把页面里指向本站的「绝对 URL」请求判成 Load failed，
-     换成 /api/... 立刻 200 —— 记录页的自检里三条对照请求已经证实：绝对 URL 有头无头
-     全挂，相对路径通。非同源（比如从 GitHub Pages 打开）时仍用绝对地址，保证照样能用。 */
-  function apiURL(path) {
-    var p = path.charAt(0) === '/' ? path : '/' + path;
-    p += (p.indexOf('?') < 0 ? '?_=' : '&_=') + Date.now();   /* 顺带防缓存 */
-    try { if (location.origin === API_BASE) return p; } catch (e) {}
-    return API_BASE + p;
+  /* 接口地址的两种写法都保留。自检里相对路径能通、绝对地址不通，可主请求换成相对路径
+     又失败过，说明这台 WebView 的行为没法靠推理确定。那就别再猜：两种地址各接 fetch
+     和 XHR，四条路依次试，谁先成功就用谁，全失败时才报错并把每条的结果列出来。 */
+  function apiPaths(path) {
+    var rel = path.charAt(0) === '/' ? path : '/' + path;
+    rel += (rel.indexOf('?') < 0 ? '?_=' : '&_=') + Date.now();   /* 顺带防缓存 */
+    return { rel: rel, abs: API_BASE + rel };
+  }
+  function onApiHost() {
+    /* 用 host 比较，不用 location.origin：部分 WebView 里 origin 会返回 null，判断就废了 */
+    try { return String(location.host || '').toLowerCase() === 'meimei.qzz.io'; }
+    catch (e) { return false; }
   }
   function d1API(method, path, body) {
     var token = getToken();
@@ -1332,14 +1335,14 @@ li.search { position: relative; }
       payload = JSON.stringify(body);
       headers['Content-Type'] = 'application/json';
     }
-    var url = apiURL(path);
+    var p = apiPaths(path);
 
     /* 统一处理响应：401 和 HTTP 错误都抛带 status 的 Error，成功则返回解析好的 JSON */
     function handle(status, text) {
       if (status === 401) {
-        var err = new Error('密钥不正确');
-        err.status = 401;
-        throw err;
+        var e1 = new Error('密钥不正确');
+        e1.status = 401;
+        throw e1;
       }
       if (status < 200 || status >= 300) {
         var e2 = new Error('HTTP ' + status);
@@ -1348,67 +1351,57 @@ li.search { position: relative; }
       }
       try { return JSON.parse(text); } catch (e) { return {}; }
     }
-
-    function timeoutError() {
-      var e = new Error('连不上云端（20 秒无响应），检查这台电脑的网络');
-      e.timeout = true;
-      return e;
-    }
-    /* 超时靠 Promise.race 计时，不再用 AbortController + signal：
-       诊断页发的是裸 fetch，在 Edge/Chrome 里始终能通；记录页唯一多出来的东西
-       就是那个 signal，去掉它两边就完全一致了 */
-    function withTimeout(p) {
-      return Promise.race([p, new Promise(function(_, reject) {
-        setTimeout(function() { reject(timeoutError()); }, 20000);
+    function guard(promise) {
+      return Promise.race([promise, new Promise(function(_, reject) {
+        setTimeout(function() { reject(new Error('20 秒无响应')); }, 20000);
       })]);
     }
-
-    /* 只有真带数据时才放 body。GET 里塞一个 body:null，iOS 的 WebKit 会直接拒绝，
-       表面看就是 Load failed —— 诊断页和自检里那些能通的请求都没有这个字段，
-       记录页却一直带着，这才是两边行为不一致的根源 */
-    function viaFetch() {
+    function viaFetch(u) {
       var o = { method: method, headers: headers };
-      if (payload != null) o.body = payload;
-      return fetch(url, o);
+      if (payload != null) o.body = payload;   /* GET 不带 body */
+      return guard(fetch(u, o).then(function(res) {
+        return res.text().then(function(t) { return handle(res.status, t); });
+      }));
     }
-
-    /* fetch 被拒时的备用通道，写法与诊断页一致 */
-    function viaXHR() {
-      return new Promise(function(resolve, reject) {
+    function viaXHR(u) {
+      return guard(new Promise(function(resolve, reject) {
         var x = new XMLHttpRequest();
         try {
-          x.open(method, url, true);
+          x.open(method, u, true);
           Object.keys(headers).forEach(function(k) {
             try { x.setRequestHeader(k, headers[k]); } catch (e) {}
           });
           x.timeout = 20000;
-          x.onload = function() { resolve({ status: x.status, text: x.responseText }); };
-          x.onerror = function() { reject({ network: true, message: 'XHR 网络错误' }); };
-          x.ontimeout = function() { reject({ timeout: true, message: 'XHR 超时' }); };
+          x.onload = function() {
+            try { resolve(handle(x.status, x.responseText)); } catch (e) { reject(e); }
+          };
+          x.onerror = function() { reject(new Error('XHR 网络错误')); };
+          x.ontimeout = function() { reject(new Error('XHR 超时')); };
           x.send(payload);
-        } catch (e) { reject({ network: true, message: 'XHR 构造失败' }); }
-      });
+        } catch (e) { reject(new Error('XHR 构造失败')); }
+      }));
     }
 
-    var first;
-    try { first = withTimeout(viaFetch()); } catch (e) { first = Promise.reject(e); }
+    var same = onApiHost();
+    var order = same
+      ? [['相对fetch', p.rel, viaFetch], ['绝对fetch', p.abs, viaFetch], ['相对XHR', p.rel, viaXHR], ['绝对XHR', p.abs, viaXHR]]
+      : [['绝对fetch', p.abs, viaFetch], ['相对fetch', p.rel, viaFetch], ['绝对XHR', p.abs, viaXHR], ['相对XHR', p.rel, viaXHR]];
 
-    return first.then(function(res) {
-      return res.text().then(function(t) { return handle(res.status, t); });
-    }).catch(function(err) {
-      if (err && (err.status || err.timeout)) throw err;   /* 401 / HTTP / 超时原样上抛 */
-      /* 第一次失败先别下结论：等 500 毫秒用 XHR 再走一遍，通了就当没事 */
-      return new Promise(function(r) { setTimeout(r, 500); })
-        .then(function() { return withTimeout(viaXHR()); })
-        .then(function(res) { return handle(res.status, res.text); })
-        .catch(function(again) {
-          if (again && again.status) throw again;
-          var e4 = new Error('连不上云端：' + ((err && err.message) || '网络错误') +
-            '｜XHR：' + ((again && again.message) || (again && again.timeout ? '超时' : '失败')));
-          e4.network = true;
-          throw e4;
-        });
-    });
+    var log = [];
+    function step(i) {
+      if (i >= order.length) {
+        var e = new Error('连不上云端（' + log.join(' / ') + '）');
+        e.network = true;
+        return Promise.reject(e);
+      }
+      return order[i][2](order[i][1]).catch(function(err) {
+        /* 401 或 HTTP 错误说明请求已经到了服务端，不必再换路子 */
+        if (err && err.status) throw err;
+        log.push(order[i][0] + ':' + String((err && err.message) || '失败').slice(0, 20));
+        return step(i + 1);
+      });
+    }
+    return step(0);
   }
 
   /* 推给云端的字段：单条保存和「补同步」两处共用，免得哪天加了字段漏掉一处 */
