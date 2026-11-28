@@ -1,7 +1,9 @@
 /* 全屏壁纸页的歌词（目前只给《一直很安静》一首）。
-   声音来自详情页里那个 mini 播放器的 <audio>，这里不碰播放，只按它的播放进度
-   把「上一句 / 当前句 / 下一句」三行贴到全屏页上，
-   位置由 CSS 的 .screensaver-lyric 决定（底部往上约三分之一处）。 */
+   挂载只认一件事：卡片详情开没开。详情一开就挂上，按那首歌的播放进度
+   填「上一句 / 当前句 / 下一句」，一直挂到详情卡片关掉才重置收起。
+   播着就露出来，暂停就藏起来，进度不动所以恢复播放能接着唱。
+   全屏层只是把这块歌词露出来的那扇窗，不影响挂载。
+   播放本身照旧由外面的播放按钮 / 快捷键控制，这里绝不去开始、暂停或跳进度。 */
 (function () {
   'use strict';
 
@@ -63,7 +65,7 @@
   }
 
   /* 二分找「最后一句已经开始」的下标；还没唱到第一句时返回 -1 */
-  function indexAt(lines, t) {
+  function indexAt(t) {
     var lo = 0;
     var hi = lines.length - 1;
     var ans = -1;
@@ -76,18 +78,52 @@
 
   var ss = document.getElementById('screensaver');
   var box = document.getElementById('ssLyric');
-  if (!ss || !box) return;
+  var detail = document.getElementById('homeDetail');
+  if (!ss || !box || !detail) return;
 
   var rows = box.querySelectorAll('.ss-lyric-row');
   var lines = null;
   var audio = null;
   var idx = -1;
   var timer = null;
+  var shown = null;      /* 上一次的可见状态，省得每一拍都去写 hidden */
+  var mainFound = false; /* 是否已经挂到真正出声的那个 audio 上 */
 
-  function detailAudio() {
-    /* 详情页一次只亮一个播放器，跟着那个走 */
+  /* 详情层里那个 <audio> 是替身：preload 被设成 none 并且一直停着，
+     真正出声的是首页卡片里同名文件那一个（详情页的圆按钮也点在它上面）。
+     跟着出声的走，在外面点播放、按快捷键暂停，歌词才对得上 */
+  function fileName(a) {
+    var f = (a.getAttribute('src') || a.src || a.currentSrc || '').split('/').pop();
+    try { f = decodeURIComponent(f); } catch (e) {}
+    return f;
+  }
+
+  function mainAudioByFile(fn) {
+    var found = null;
+    document.querySelectorAll('audio').forEach(function (a) {
+      /* 详情层里的替身不算 */
+      if (a.closest && a.closest('[class^="detailMusic"]')) return;
+      if (fileName(a) === fn) found = a;
+    });
+    return found;
+  }
+
+  function pickAudio() {
     var wrap = document.querySelector('.detail-player-wrap:not([hidden])');
-    return wrap ? wrap.querySelector('audio') : null;
+    var stand = wrap ? wrap.querySelector('audio') : null;
+    if (!stand) return null;
+    var main = mainAudioByFile(fileName(stand));
+    mainFound = !!main;
+    return main || stand;
+  }
+
+  /* 露出来的条件：详情开着、这首有歌词、而且在放。
+     暂停就收起来，恢复播放又冒出来——进度没动，所以接得上 */
+  function syncVisible(playing) {
+    var want = !!(lines && playing && !ss.hasAttribute('hidden'));
+    if (want === shown) return;
+    shown = want;
+    box.hidden = !want;
   }
 
   function render(i) {
@@ -116,17 +152,24 @@
 
   function tick() {
     if (!lines) return;
-    var t = audio ? audio.currentTime : 0;
-    var i = indexAt(lines, t);
-    if (i === idx) return;
-    idx = i;
-    render(i);
+    /* 详情刚打开时卡片的播放器可能还没建好，没挂上主 audio 就每一拍再找一次 */
+    if (!mainFound) audio = pickAudio() || audio;
+    var playing = !!audio && !audio.paused && !audio.ended;
+    /* 暂停期间不推进下标，恢复播放时从停下的地方接着走 */
+    if (playing) {
+      var i = indexAt(audio.currentTime);
+      if (i !== idx) { idx = i; render(i); }
+    }
+    syncVisible(playing);
   }
 
   function stop() {
     if (timer) { clearInterval(timer); timer = null; }
     lines = null;
+    audio = null;
+    mainFound = false;
     idx = -1;
+    shown = null;
     box.hidden = true;
   }
 
@@ -134,7 +177,8 @@
     var name = '';
     var t = document.getElementById('homeDetailTitle');
     if (t) name = (t.textContent || '').trim();
-    audio = detailAudio();
+    mainFound = false;
+    audio = pickAudio();
     if (!LRC[name] && audio) {
       var src = audio.currentSrc || audio.src || '';
       try { src = decodeURIComponent(src); } catch (e) {}
@@ -145,14 +189,6 @@
     }
     lines = LRC[name] ? parseLrc(LRC[name]) : null;
     if (!lines || !lines.length) { stop(); return; }
-    /* 进全屏就把歌放上：点放大按钮、双击封面本来就是用户手势，
-       这时 play() 不会被浏览器拦。不主动放的话音频一直是暂停的，
-       currentTime 卡在 0，歌词永远停在第一句，看着就是「不会动」 */
-    if (audio && audio.paused) {
-      var pr = audio.play();
-      if (pr && pr.catch) pr.catch(function () {});
-    }
-    box.hidden = false;
     /* 不能写 -1：前奏还没到第一句时算出来的下标正好也是 -1，
        那样第一帧会被当成「没变化」跳过，三行一直是空的 */
     idx = -99;
@@ -160,8 +196,15 @@
     timer = setInterval(tick, 180);
   }
 
-  if (ss.hasAttribute('hidden')) box.hidden = true;
+  /* 挂载只跟着详情卡片走：开着就挂，关掉就重置 */
   new MutationObserver(function () {
-    if (ss.hasAttribute('hidden')) stop(); else start();
+    if (detail.hasAttribute('hidden')) stop(); else start();
+  }).observe(detail, { attributes: true, attributeFilter: ['hidden'] });
+
+  /* 全屏层只决定露不露，不干预挂载 */
+  new MutationObserver(function () {
+    tick();
   }).observe(ss, { attributes: true, attributeFilter: ['hidden'] });
+
+  if (detail.hasAttribute('hidden')) stop(); else start();
 })();
