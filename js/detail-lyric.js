@@ -83,6 +83,32 @@
     return ans;
   }
 
+  /* 一句词大概要唱多久：中文按每字 .4 秒算，再加 2 秒的换气和尾音，最少 4 秒。
+     这个数只用来判断「下一句隔太远，说明是间奏」，不需要精确到秒 */
+  function lineSpan(text) {
+    var n = text.replace(/\s/g, '').length;
+    return Math.max(4, n * 0.4 + 2);
+  }
+
+  /* 判定「这一拍到底有没有词在唱」，返回歌词下标，没有就返回 -1。
+     三种算没词：
+       1. 还没到第一句（前奏。LRC 里补不补 [00:00] 都行，这里自然算没词）
+       2. LRC 自带的空档标记（带时间没字的行，比如间奏起点）
+       3. 本句离下一句隔得太远——那就是间奏，唱完这句就该收起来，
+          不能一直挂到下一句出现才换 */
+  var GAP_MIN = 8; /* 句间隔超过「本句时长 + 8 秒」才认定中间有段没词的间隙 */
+  function lineAt(t) {
+    var i = indexAt(t);
+    if (i < 0) return -1;
+    var cur = lines[i];
+    if (!cur.text) return -1;
+    var next = lines[i + 1];
+    var span = lineSpan(cur.text);
+    if (!next) return t > cur.t + span ? -1 : i; /* 最后一句：唱完也收，别留到尾奏结束 */
+    if (next.t - cur.t > span + GAP_MIN && t > cur.t + span) return -1;
+    return i;
+  }
+
   var ss = document.getElementById('screensaver');
   var box = document.getElementById('ssLyric');
   var detail = document.getElementById('homeDetail');
@@ -192,7 +218,7 @@
     var playing = !!audio && !audio.paused && !audio.ended;
     /* 暂停期间不推进下标，恢复播放时从停下的地方接着走 */
     if (playing) {
-      var i = indexAt(audio.currentTime);
+      var i = lineAt(audio.currentTime);
       if (i !== idx) { idx = i; render(i); }
     }
     syncVisible(playing);
