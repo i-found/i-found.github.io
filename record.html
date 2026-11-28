@@ -1318,7 +1318,10 @@ li.search { position: relative; }
       payload = JSON.stringify(body);
       headers['Content-Type'] = 'application/json';
     }
-    var url = API_BASE + path;
+    /* 一律带上时间戳参数：诊断页里带 ?_= 的同一个请求始终能通，不带就是 Load failed，
+       说明 Cloudflare 上那条精确路径命中了缓存/Page Rule。加个随机参数既不触发缓存，
+       也不会改变 Worker 的行为（它不读这个参数） */
+    var url = API_BASE + path + (path.indexOf('?') < 0 ? '?_=' : '&_=') + Date.now();
 
     /* 统一处理响应：401 和 HTTP 错误都抛带 status 的 Error，成功则返回解析好的 JSON */
     function handle(status, text) {
