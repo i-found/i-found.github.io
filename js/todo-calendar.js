@@ -14,12 +14,21 @@
   var TOKEN_KEY = 'suihe_records_key';           /* 与 record.html 共用 */
   var API_BASE = 'https://meimei.qzz.io';        /* 与 record.html 共用 */
 /* 接口地址：同源时用相对路径。iOS 上的 Chrome/Edge 会把页面里指向本站的绝对 URL
-   请求判成 Load failed，而 /api/... 这种相对路径稳定能通（记录页自检已验证） */
+   请求判成 Load failed，而 /api/... 这种相对路径稳定能通（记录页自检已验证）。
+   判断用 host 而不用 location.origin —— 部分 WebView 里 origin 会返回 null。 */
+function onApiHost() {
+  try { return String(location.host || '').toLowerCase() === 'meimei.qzz.io'; }
+  catch (e) { return false; }
+}
 function apiURL(path) {
   var p = path.charAt(0) === '/' ? path : '/' + path;
   p += (p.indexOf('?') < 0 ? '?_=' : '&_=') + Date.now();
-  try { if (location.origin === API_BASE) return p; } catch (e) {}
-  return API_BASE + p;
+  return onApiHost() ? p : API_BASE + p;
+}
+/* 另一种写法：主地址失败时换它再试一遍，两种都试过才算真失败 */
+function altURL(url) {
+  if (url.charAt(0) === '/') return API_BASE + url;
+  return url.indexOf(API_BASE) === 0 ? url.slice(API_BASE.length) : url;
 }
   var API_PATH = '/api/todos';                   /* Worker 路由，数据落 R2 桶 todo-list */
 
@@ -126,12 +135,21 @@ function apiURL(path) {
       } catch (e) { reject({ network: true, message: 'XHR 构造失败' }); }
     });
   }
+  /* 每个地址都先 fetch 再 XHR；两个地址都失败才算真失败。
+     和记录页保持一致：相对路径 / 绝对地址、fetch / XHR，四选一能通就用。 */
   function requestText(url, opts) {
-    return fetchText(url, opts).catch(function(first) {
-      return new Promise(function(done) { setTimeout(done, 600); })
-        .then(function() { return xhrText(url, opts); })
-        .catch(function() { throw first; });
-    });
+    var list = [url, altURL(url)];
+    function attempt(i) {
+      return fetchText(list[i], opts).catch(function(first) {
+        return new Promise(function(done) { setTimeout(done, 400); })
+          .then(function() { return xhrText(list[i], opts); });
+      }).catch(function(err) {
+        if (err && err.status) throw err;        /* 服务端已经答复，不必换地址 */
+        if (i + 1 < list.length) return attempt(i + 1);
+        throw err;
+      });
+    }
+    return attempt(0);
   }
   var syncState = { mode: '', tip: '仅保存在本机浏览器' };
   function setSync(mode, tip) {
