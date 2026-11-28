@@ -526,7 +526,8 @@ font-weight: bolder;
   
   margin-top: 14px;
 
-  width:414px;
+  /* 和 .bookmark3/.bookmark4 用同一套两列宽度，手机上才跟其它卡片齐平 */
+  width: calc(50% - 36px);
   height:414px;
   padding:14px;
   border-radius:22px;
