@@ -306,9 +306,12 @@
       if (!it || it.instrumental || !it.syncedLyrics) return;
       var tn = norm(it.trackName);
       var same = !!n && !!tn && (tn === n || tn.indexOf(n) >= 0 || n.indexOf(tn) >= 0);
-      var d = (typeof it.duration === 'number' && dur) ? Math.abs(it.duration - dur) : 0;
-      if (dur && d > (same ? 20 : 12)) return;  /* 时长对不上，整首会错位 */
-      if (!dur && !same) return;                /* 没有时长可比时，标题必须对得上 */
+      /* 时长短于 60 秒的多半是元数据没读全（流式加载、ogg 只认到头一段），
+         这种不可信，直接当没有时长用，免得把对的歌词筛掉 */
+      var trust = dur >= 60;
+      var d = (typeof it.duration === 'number' && trust) ? Math.abs(it.duration - dur) : 0;
+      if (trust && d > (same ? 20 : 12)) return;  /* 时长对不上，整首会错位 */
+      if (!trust && !same) return;                /* 没有可信时长时，标题必须对得上 */
       var score = (same ? 1000 : 0) - d;
       if (score > bestScore) { bestScore = score; best = it; }
     });
@@ -342,7 +345,9 @@
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     fetchCtrl = ctrl;
     var signal = ctrl ? ctrl.signal : undefined;
-    var dur = audio && isFinite(audio.duration) ? audio.duration : 0;
+    /* 时长用来挑版本，元数据没加载完时先当没有；每轮再取一次，
+       等音频 metadata 回来之后就能按时长筛 */
+    function durNow() { return audio && isFinite(audio.duration) ? audio.duration : 0; }
 
     /* 一轮比一轮松：整串歌手 → 拆开的单个作者 → 只要歌名 → 全文搜索。
        拿到带时间轴的就停，全都没有才记「没词」 */
@@ -359,7 +364,7 @@
       var params = rounds[i++];
       lrclibSearch(params, signal).then(function (list) {
         if (seq !== startSeq) return;
-        var hit = pickCandidate(list, dur, key);
+        var hit = pickCandidate(list, durNow(), key);
         if (hit) {
           writeCache(key, hit.syncedLyrics);
           beginTicker(hit.syncedLyrics); /* 已经唱到中段也无妨，tick 直接按当前进度落位 */
