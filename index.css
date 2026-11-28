@@ -1143,6 +1143,36 @@ to{opacity:0; transform:scale(1.26); filter:blur(3px);}
   display:flex; align-items:center; justify-content:center;}
 .ss-dch{flex:0 0 auto; margin-right:.34em;}
 .ss-dch:last-child{margin-right:0;}
+/* 歌词三行：整块的中心压在「距底部三分之一」的高度上
+   （bottom + translateY(50%) 让容器的中线对齐这条线，而不是底边）。
+   时间日期占着画面正中，所以歌词只能落在它们下面这段空白里。 */
+.screensaver-lyric{
+  position:absolute; left:50%; bottom:30%; z-index:2;
+  transform:translate(-50%, 50%);
+  width:min(84vw, 880px);
+  display:flex; flex-direction:column; align-items:center; gap:.42em;
+  text-align:center; pointer-events:none; user-select:none;
+  color:#fff;
+  text-shadow:0 3px 16px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.45);
+}
+/* flex 会盖掉 hidden 的 display:none，这条必须留着，否则没歌词的歌也会占位 */
+.screensaver-lyric[hidden]{display:none;}
+.ss-lyric-row{
+  margin:0; min-height:1.4em; max-width:100%;
+  font-size:clamp(15px,1.5vw,21px); line-height:1.4;
+  font-family:'PingFang SC','Microsoft YaHei',sans-serif;
+  letter-spacing:.01em;
+  opacity:.34;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  transition:opacity .45s ease, font-size .45s ease;
+}
+.ss-lyric-row.is-cur{
+  opacity:1; font-weight:600;
+  font-size:clamp(20px,2.1vw,29px);
+}
+@media (prefers-reduced-motion:reduce){
+  .ss-lyric-row{transition-duration:.01s;}
+}
 /* 提示不常显：进入时不出现，只有动了鼠标/敲了键才亮一下，3 秒无操作就渐隐 */
 .screensaver-hint{position:absolute; left:50%; bottom:26px; transform:translateX(-50%); font-size:12px;
   letter-spacing:.2em; color:var(--ss-fg-hint); opacity:0; transition:opacity .6s ease; pointer-events:none;

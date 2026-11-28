@@ -137,7 +137,7 @@
     <script type="text/javascript" src="js/SmoothScroll.js?v=dc3721b7"></script>
     <link rel="stylesheet" href="./dist/meplayer.css?v=94312007">
     <link rel="stylesheet" href="main.css?v=4f4913e9">
-    <link rel="stylesheet" href="index.css?v=25abb1bb">
+    <link rel="stylesheet" href="index.css?v=fef8ec65">
     <link rel="stylesheet" href="css/todo.css?v=ea9873b1">
     <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=07b01939" />
     <link rel="icon" href="./img/ico.png?v=c6aeb3b5" type="image/x-icon">
@@ -190,7 +190,7 @@
       </a>
 
       <!-- 站点版本号：每次推送 +1，刷新后看这里就能确定是不是最新版本 -->
-      <span class="site-version" id="siteVersion">V1.11.31</span>
+      <span class="site-version" id="siteVersion">V1.11.32</span>
 
       <ul>
         <li><a class="buttom first" href="https://i-found.github.io/">首页</a></li>
@@ -799,6 +799,12 @@
     </div>
     <div class="screensaver-date" id="ssDate"></div>
   </div>
+  <!-- 三行歌词：上一句 / 当前句 / 下一句，内容由 js/detail-lyric.js 按音频进度填 -->
+  <div class="screensaver-lyric" id="ssLyric" hidden>
+    <p class="ss-lyric-row is-pre"></p>
+    <p class="ss-lyric-row is-cur"></p>
+    <p class="ss-lyric-row is-next"></p>
+  </div>
   <div class="screensaver-hint" id="ssHint">双击或按 Esc 退出</div>
 </div>
 
@@ -906,6 +912,8 @@
     <!-- 搜索历史：每页各存一份，面板里可单条删除、可一次清空 -->
     <script src="js/search-history.js?v=b0b61fd9"></script>
     <script src="js/todo-calendar.js?v=7b590fdc"></script>
+    <!-- 全屏壁纸页的三行歌词：跟着详情页播放器的进度走 -->
+    <script src="js/detail-lyric.js?v=53186f1c"></script>
 
 <script type="text/javascript">
 (function(){
