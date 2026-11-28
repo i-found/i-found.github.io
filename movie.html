@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<title>放映室 | i-found</title>
+<style>
+/* ===== 只需要改这三行：把直链填进 MOVIE_SRC ===== */
+:root{
+  --maxw: 1080px;
+  --bg1: #0d0f12;
+  --bg2: #1a1f26;
+  --fg: #ecebe6;
+  --dim: #8b929c;
+  --line: rgba(255,255,255,.09);
+  --accent: #e8c07d;
+}
+@font-face{font-family:'LXGWWenKai-Regular';src:url('./font/LXGWWenKai-Regular.woff2') format('woff2');font-display:swap;}
+@font-face{font-family:'鸿雷板书简体';src:url('./font/鸿雷板书简体.woff2') format('woff2');font-display:swap;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;}
+body{
+  min-height:100vh;
+  background:radial-gradient(1200px 700px at 50% -10%, #232a33 0%, var(--bg2) 35%, var(--bg1) 100%);
+  color:var(--fg);
+  font-family:'LXGWWenKai-Regular',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+  padding:24px 18px 60px;
+}
+a{color:inherit;text-decoration:none;}
+.wrap{max-width:var(--maxw);margin:0 auto;}
+
+/* 顶部导航 */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;}
+.back{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);transition:color .2s;}
+.back:hover{color:var(--accent);}
+.back svg{width:16px;height:16px;}
+.stamp{font-size:12px;color:var(--dim);letter-spacing:.08em;}
+
+/* 标题 */
+.head{margin:0 0 18px;}
+.head h1{
+  font-family:'鸿雷板书简体','LXGWWenKai-Regular',sans-serif;
+  font-size:clamp(22px,4.6vw,34px);
+  font-weight:400;margin:0 0 8px;letter-spacing:.02em;
+}
+.head .meta{font-size:13px;color:var(--dim);}
+.head .meta i{font-style:normal;opacity:.5;margin:0 8px;}
+
+/* 播放器 */
+.stage{
+  position:relative;
+  border-radius:16px;
+  overflow:hidden;
+  background:#000;
+  box-shadow:0 24px 60px -24px rgba(0,0,0,.9), 0 0 0 1px var(--line);
+}
+.stage video{
+  display:block;width:100%;height:auto;
+  aspect-ratio:16/9;
+  background:#000;
+  outline:none;
+}
+/* 未配置直链时的占位 */
+.empty{
+  display:none;
+  aspect-ratio:16/9;
+  align-items:center;justify-content:center;
+  flex-direction:column;gap:10px;text-align:center;
+  padding:24px;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.015) 0 12px, transparent 12px 24px),
+    #07090b;
+  color:var(--dim);
+}
+.stage.pending .empty{display:flex;}
+.stage.pending video{display:none;}
+.empty b{color:var(--fg);font-weight:400;font-size:16px;}
+.empty code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:12px;background:rgba(255,255,255,.06);
+  padding:6px 10px;border-radius:8px;line-height:1.6;
+}
+
+/* 工具条 */
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0 0;}
+.btn{
+  appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.04);
+  color:var(--fg);font:inherit;font-size:13px;
+  padding:8px 14px;border-radius:999px;cursor:pointer;
+  transition:background .2s,border-color .2s,color .2s;
+}
+.btn:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18);}
+.btn[aria-pressed="true"]{color:#111;background:var(--accent);border-color:transparent;}
+.tip{font-size:12px;color:var(--dim);margin-left:auto;}
+
+/* 说明 */
+.note{
+  margin-top:26px;padding:16px 18px;border-radius:12px;
+  border:1px solid var(--line);background:rgba(255,255,255,.025);
+  font-size:13px;line-height:1.85;color:var(--dim);
+}
+.note b{color:var(--fg);font-weight:400;}
+
+@media (max-width:640px){
+  body{padding:16px 12px 44px;}
+  .stage{border-radius:12px;}
+  .tip{display:none;}
+  .btn{padding:7px 12px;font-size:12.5px;}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <a class="back" href="./index.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      返回首页
+    </a>
+    <span class="stamp">i-found 放映室</span>
+  </div>
+
+  <div class="head">
+    <h1 id="filmTitle">片名</h1>
+    <div class="meta" id="filmMeta">内嵌播放<i>·</i>支持拖动进度、倍速、全屏</div>
+  </div>
+
+  <div class="stage pending" id="stage">
+    <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
+    <div class="empty">
+      <b>还没有配置片源</b>
+      <span>打开 movie.html，把影片直链填进 <code>MOVIE_SRC</code></span>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button class="btn" id="speed" aria-pressed="false">1.25×</button>
+    <button class="btn" id="theater" aria-pressed="false">影院模式</button>
+    <button class="btn" id="reset">重头播放</button>
+    <span class="tip">空格 播放/暂停 · ←→ 快退快进 · F 全屏</span>
+  </div>
+
+  <div class="note">
+    <!-- 这一段是给以后自己看的备忘，正式上线前可以删掉 -->
+    <b>片源放在站外</b>：必须是 <b>MP4（H.264 + AAC）</b>，且转码时加了 <code>-movflags +faststart</code>，
+    否则浏览器要下完整部才能拖进度。托管方需要支持 <b>Range 请求</b>（Cloudflare R2、nginx、Alist 直链都支持），
+    并给 <b>meimei.qzz.io</b> 放行 CORS，否则拿不到视频时长。
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   ①  片源直链，填这里即可（例如 https://video.qzz.io/film.mp4）
+   ============================================================ */
+const MOVIE_SRC  = "";
+/* ============================================================
+   ②  可选：片名、副标题、封面图
+   ============================================================ */
+const MOVIE_NAME = "";
+const MOVIE_INFO = "";
+const POSTER     = "";
+/* ========================================================== */
+
+const stage  = document.getElementById('stage');
+const video  = document.getElementById('player');
+const titleEl= document.getElementById('filmTitle');
+const metaEl = document.getElementById('filmMeta');
+const KEY    = 'movie-progress:' + (MOVIE_SRC || 'draft');
+
+if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
+if (MOVIE_INFO) metaEl.innerHTML = MOVIE_INFO;
+
+if (MOVIE_SRC) {
+  stage.classList.remove('pending');
+  video.src = MOVIE_SRC;
+  if (POSTER) video.poster = POSTER;
+  // 恢复上次看到哪儿
+  video.addEventListener('loadedmetadata', () => {
+    const saved = parseFloat(localStorage.getItem(KEY) || '0');
+    if (saved > 5 && saved < video.duration - 10) {
+      video.currentTime = saved;
+      flash('已回到上次看到的位置');
+    }
+  });
+  // 记住进度（每 5 秒存一次，省一点写入）
+  let lastSave = 0;
+  video.addEventListener('timeupdate', () => {
+    if (!video.duration) return;
+    const now = Date.now();
+    if (now - lastSave < 5000) return;
+    lastSave = now;
+    localStorage.setItem(KEY, String(video.currentTime));
+  });
+  video.addEventListener('ended', () => {
+    localStorage.removeItem(KEY);
+    if (document.fullscreenElement) document.exitFullscreen();
+  });
+}
+
+// 倍速
+const speeds = [1, 1.25, 1.5, 2, 0.75];
+let si = 1;
+const speedBtn = document.getElementById('speed');
+speedBtn.textContent = speeds[si] + '×';
+speedBtn.addEventListener('click', () => {
+  si = (si + 1) % speeds.length;
+  video.playbackRate = speeds[si];
+  speedBtn.textContent = speeds[si] + '×';
+  speedBtn.setAttribute('aria-pressed', speeds[si] === 1 ? 'false' : 'true');
+});
+
+// 影院模式（把页面调暗、播放器撑开）
+const theaterBtn = document.getElementById('theater');
+theaterBtn.addEventListener('click', () => {
+  const on = theaterBtn.getAttribute('aria-pressed') === 'true';
+  theaterBtn.setAttribute('aria-pressed', String(!on));
+  document.documentElement.style.setProperty('--maxw', on ? '1080px' : '1440px');
+  document.body.style.padding = on ? '24px 18px 60px' : '8px 8px 40px';
+});
+
+// 重头播放
+document.getElementById('reset').addEventListener('click', () => {
+  localStorage.removeItem(KEY);
+  video.currentTime = 0;
+  video.play().catch(() => {});
+});
+
+// 键盘
+document.addEventListener('keydown', (e) => {
+  if (!video.src) return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space' || e.key === 'k') { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); }
+  if (e.key === 'ArrowLeft')  { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 5); }
+  if (e.key === 'f' || e.key === 'F') {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (stage.requestFullscreen) stage.requestFullscreen();
+  }
+});
+
+// 小提示
+let flashTimer;
+function flash(msg) {
+  clearTimeout(flashTimer);
+  const el = document.createElement('div');
+  el.textContent = msg;
+  el.style.cssText = 'position:fixed;left:50%;bottom:36px;transform:translateX(-50%);' +
+    'background:rgba(20,22,26,.92);color:#ecebe6;font-size:13px;padding:9px 16px;border-radius:999px;' +
+    'border:1px solid rgba(255,255,255,.12);z-index:99;pointer-events:none;transition:opacity .4s';
+  document.body.appendChild(el);
+  flashTimer = setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 400); }, 2200);
+}
+</script>
+</body>
+</html>
