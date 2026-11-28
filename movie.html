@@ -105,13 +105,33 @@ a{color:inherit;text-decoration:none;}
 .btn[aria-pressed="true"]{color:#111;background:var(--accent);border-color:transparent;}
 .tip{font-size:12px;color:var(--dim);margin-left:auto;}
 
-/* 字幕（WebVTT） */
-video::cue{
-  background:rgba(0,0,0,.58);
+/* 字幕：Chrome 的 ::cue 不加载 web font，只能关掉原生渲染、自己画一层 */
+@font-face{
+  font-family:'SweiLyric';
+  src:url('./font/SweiSpringSugarCJKtc-ExtraLight-full.woff2') format('woff2');
+  font-weight:400; font-style:normal; font-display:block;
+}
+video::cue{ background:transparent; background-color:transparent; }
+.cue-layer{
+  position:absolute; left:6%; right:6%; bottom:8%;
+  text-align:center; pointer-events:none;
   color:#fff;
-  font-size:92%;
-  line-height:1.4;
-  text-shadow:0 1px 3px rgba(0,0,0,.85);
+  font-family:'SweiLyric','SweiSpringSugarCJKtc-ExtraLight','PingFang SC','Microsoft YaHei',sans-serif;
+  font-size:clamp(17px,2.4vw,44px);
+  font-weight:400; letter-spacing:.02em; line-height:1.55;
+  text-shadow:0 1px 2px rgba(0,0,0,.42), 0 2px 14px rgba(0,0,0,.34);
+  white-space:pre-line;
+  opacity:0; transition:opacity .18s ease;
+  z-index:4;
+}
+.cue-layer.show{opacity:1;}
+/* 全屏走 stage 而不是 video，字幕层才不会掉 */
+.stage:fullscreen{
+  width:100vw; height:100vh; border-radius:0; background:#000;
+  display:flex; align-items:center; justify-content:center;
+}
+.stage:fullscreen video{
+  width:100%; height:100%; aspect-ratio:auto; object-fit:contain;
 }
 
 /* 说明 */
@@ -148,6 +168,7 @@ video::cue{
 
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
+    <div class="cue-layer" id="cueLayer"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
     <div class="empty">
       <b>还没有配置片源</b>
@@ -249,17 +270,63 @@ if (EMBED_URL) {
     video.src = MOVIE_SRC;
   }
   if (SUBTITLE) {
+    const cueLayer = document.getElementById('cueLayer');
+    const subBtn   = document.getElementById('sub');
+    let cueOn = true;
+
+    // 先把字体拉进来，否则首句字幕会先画成系统字体
+    if (document.fonts && document.fonts.load) {
+      document.fonts.load('16px SweiLyric', '字幕').catch(() => {});
+    }
+
     const tr = document.createElement('track');
     tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
     tr.src = SUBTITLE; tr.default = true;
     video.appendChild(tr);
-    const subBtn = document.getElementById('sub');
+
+    const paint = () => {
+      const t = tr.track;
+      if (!t || !cueLayer) return;
+      const cues = t.activeCues;
+      if (!cueOn || !cues || !cues.length) { cueLayer.textContent = ''; return; }
+      let s = '';
+      for (let i = 0; i < cues.length; i++) s += (i ? '\n' : '') + cues[i].text;
+      cueLayer.textContent = s;
+    };
+
+    if (tr.track) {
+      tr.track.mode = 'hidden';        // 不让浏览器自己画，交给上面的图层
+      tr.track.addEventListener('cuechange', paint);
+    }
+    video.addEventListener('timeupdate', paint);
+    video.addEventListener('seeked', paint);
+
     subBtn.style.display = '';
+    subBtn.setAttribute('aria-pressed', 'true');
     subBtn.addEventListener('click', () => {
-      const t = video.textTracks[0];
-      if (!t) return;
-      t.mode = t.mode === 'showing' ? 'hidden' : 'showing';
-      subBtn.setAttribute('aria-pressed', String(t.mode === 'showing'));
+      cueOn = !cueOn;
+      cueLayer.classList.toggle('show', cueOn);
+      cueLayer.textContent = '';
+      if (cueOn) paint();
+      subBtn.setAttribute('aria-pressed', String(cueOn));
+    });
+    cueLayer.classList.add('show');
+
+    // 点原生全屏按钮会让 video 单独全屏，字幕层被盖掉；这里改成立即切成 stage 全屏
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement === video) {
+        document.exitFullscreen()
+          .then(() => stage.requestFullscreen && stage.requestFullscreen())
+          .catch(() => {});
+      }
+    });
+    // iOS 只支持 video 原生全屏，那里退回浏览器自带字幕
+    ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) => {
+      video.addEventListener(ev, () => {
+        const t = tr.track;
+        if (!t) return;
+        t.mode = ev === 'webkitbeginfullscreen' ? 'showing' : 'hidden';
+      });
     });
   }
   // 恢复上次看到哪儿
