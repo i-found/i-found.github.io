@@ -31,3 +31,6 @@ Albums/**/*.m4a
 Albums/**/*.mp3
 Albums/**/*.ogg
 vid/*.mp4
+
+# 字幕/片源调试用的临时测试素材，不进仓库。
+_lab/

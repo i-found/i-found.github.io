@@ -201,12 +201,14 @@ video::cue{ background:transparent; background-color:transparent; }
    ①  片源地址：优先 HLS（.m3u8），也兼容 mp4 直链
        HLS 按 6 秒分片加载，只看当前区间，拖动不用重下整段
    ============================================================ */
-const MOVIE_SRC  = "https://video.roci.qzz.io/hls/index.m3u8";
+/* 调试开关：地址后面加 ?src=xxx&sub=yyy 可临时换片源，不写代码也能试 */
+const _DBG     = new URLSearchParams(location.search);
+const MOVIE_SRC  = _DBG.get('src') || "https://video.roci.qzz.io/hls/index.m3u8";
 /* ============================================================
    ①-b  字幕地址（WebVTT，.vtt），留空则不带字幕
         直链模式下自动加载，右下角出现「字幕」按钮可开关
    ============================================================ */
-const SUBTITLE   = "https://video.roci.qzz.io/My.Love.2021.vtt";
+const SUBTITLE   = _DBG.get('sub') || "https://video.roci.qzz.io/My.Love.2021.vtt";
 /* ============================================================
    ②  外部嵌入地址（iframe）——和 MOVIE_SRC 二选一，填了它优先
        Google Drive：https://drive.google.com/file/d/<文件ID>/preview
