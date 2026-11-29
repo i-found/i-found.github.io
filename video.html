@@ -164,7 +164,8 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   gap:18px;
 }
 .movie-card{
-  display:block;border-radius:14px;overflow:hidden;
+  display:flex;flex-direction:column;height:100%;
+  border-radius:14px;overflow:hidden;
   background:rgba(255,255,255,.03);
   border:1px solid var(--line);
   transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease;
@@ -175,7 +176,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   box-shadow:0 20px 46px -22px rgba(0,0,0,.95);
 }
 .movie-poster{
-  position:relative;aspect-ratio:16/9;overflow:hidden;
+  position:relative;aspect-ratio:16/9;overflow:hidden;flex:none;
   display:flex;align-items:center;justify-content:center;
   background:linear-gradient(135deg,#222932 0%,#12161b 55%,#0a0c0f 100%);
 }
