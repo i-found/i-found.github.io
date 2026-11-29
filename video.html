@@ -103,23 +103,36 @@ a{color:inherit;text-decoration:none;}
 .btn[aria-pressed="true"]{color:#111;background:var(--accent);border-color:transparent;}
 .tip{font-size:12px;color:var(--dim);margin-left:auto;}
 
-/* 字幕：交给浏览器原生渲染，样式统一在 ::cue 里定，全屏时不会丢 */
+/* 字幕：原生 ::cue 只认背景色，字号/阴影都会被忽略，只能自己画一层 */
 @font-face{
   font-family:'SweiLyric';
   src:url('./font/SweiSpringSugarCJKtc-ExtraLight-full.woff2') format('woff2');
   font-weight:400; font-style:normal; font-display:block;
 }
-video::cue{
-  font-family:'SweiLyric','SweiSpringSugarCJKtc-ExtraLight','PingFang SC','Microsoft YaHei',sans-serif;
-  font-size:2.05vw;
-  font-weight:400; letter-spacing:.02em; line-height:1.45;
+video::cue{ background-color:transparent; }
+.cue-layer{
+  position:absolute; left:6%; right:6%; bottom:7%;
+  text-align:center; pointer-events:none;
   color:#fff;
-  background:transparent;
-  text-shadow:0 0 6px rgba(0,0,0,.9), 0 1px 3px rgba(0,0,0,.95), 0 2px 10px rgba(0,0,0,.6);
+  font-family:'SweiLyric','SweiSpringSugarCJKtc-ExtraLight','PingFang SC','Microsoft YaHei',sans-serif;
+  font-size:clamp(15px,2.05vw,36px);
+  font-weight:400; letter-spacing:.02em; line-height:1.5;
+  text-shadow:0 0 5px rgba(0,0,0,.92), 0 1px 2px rgba(0,0,0,.95), 0 2px 12px rgba(0,0,0,.7);
+  white-space:pre-line;
+  opacity:0; transition:opacity .16s ease;
+  z-index:4;
 }
-@media (max-width:640px){
-  video::cue{ font-size:4.1vw; }
+.cue-layer.show{opacity:1;}
+/* 全屏走 stage，字幕层才不会被裁掉 */
+.stage:fullscreen{
+  width:100vw; height:100vh; border-radius:0; background:#000;
+  display:flex; align-items:center; justify-content:center;
 }
+.stage:fullscreen video{
+  width:100%; height:100%; aspect-ratio:auto; object-fit:contain;
+}
+/* 原生控件里的全屏按钮会和字幕层打架，藏掉，统一用下方的「全屏」按钮 */
+video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 
 
 @media (max-width:640px){
@@ -147,6 +160,7 @@ video::cue{
 
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
+    <div class="cue-layer" id="cueLayer"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
     <div class="empty">
       <b>还没有配置片源</b>
@@ -158,6 +172,7 @@ video::cue{
     <button class="btn" id="sub" aria-pressed="true" style="display:none">字幕</button>
     <button class="btn" id="speed" aria-pressed="false">1.25×</button>
     <button class="btn" id="theater" aria-pressed="false">影院模式</button>
+    <button class="btn" id="fs" aria-pressed="false">全屏</button>
     <button class="btn" id="reset">重头播放</button>
     <span class="tip">空格 播放/暂停 · ←→ 快退快进 · F 全屏</span>
   </div>
@@ -211,6 +226,7 @@ if (EMBED_URL) {
   }
   document.getElementById('speed').style.display = 'none';
   document.getElementById('reset').style.display = 'none';
+  document.getElementById('fs').style.display = 'none';
   document.querySelector('.tip').textContent = '进度、画质、全屏由片源方播放器控制';
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
@@ -238,7 +254,10 @@ if (EMBED_URL) {
     video.src = MOVIE_SRC;
   }
   if (SUBTITLE) {
-    const subBtn = document.getElementById('sub');
+    const cueLayer = document.getElementById('cueLayer');
+    const subBtn   = document.getElementById('sub');
+    let cueOn = true;
+    let soloFull = false;   // 浏览器把 video 单独全屏时的降级状态
 
     // 先把字体拉进来，否则首句字幕会先画成系统字体
     if (document.fonts && document.fonts.load) {
@@ -250,22 +269,42 @@ if (EMBED_URL) {
     tr.src = SUBTITLE; tr.default = true;
     video.appendChild(tr);
 
-    // 只留一套：浏览器原生渲染，样式由 ::cue 决定，全屏也自然跟随
-    const setSub = (on) => {
-      if (tr.track) tr.track.mode = on ? 'showing' : 'hidden';
-      subBtn.setAttribute('aria-pressed', String(on));
+    const paint = () => {
+      const t = tr.track;
+      if (!t || !cueLayer) return;
+      // default=true 会让浏览器自己接管渲染，这里一直按住
+      if (!soloFull && t.mode !== 'hidden') t.mode = 'hidden';
+      const cues = t.activeCues;
+      if (!cueOn || !cues || !cues.length) { cueLayer.textContent = ''; return; }
+      let s = '';
+      for (let i = 0; i < cues.length; i++) s += (i ? '\n' : '') + cues[i].text;
+      cueLayer.textContent = s;
     };
 
+    if (tr.track) {
+      tr.track.mode = 'hidden';
+      tr.track.addEventListener('cuechange', paint);
+    }
+    video.addEventListener('timeupdate', paint);
+    video.addEventListener('seeked', paint);
+
     subBtn.style.display = '';
-    setSub(true);
-    tr.addEventListener('load', () => setSub(subBtn.getAttribute('aria-pressed') === 'true'));
+    subBtn.setAttribute('aria-pressed', 'true');
+    cueLayer.classList.add('show');
+    subBtn.addEventListener('click', () => {
+      cueOn = !cueOn;
+      cueLayer.textContent = '';
+      cueLayer.classList.toggle('show', cueOn);
+      if (cueOn) paint();
+      subBtn.setAttribute('aria-pressed', String(cueOn));
+    });
 
-    subBtn.addEventListener('click', () => setSub(subBtn.getAttribute('aria-pressed') !== 'true'));
-
-    // 浏览器控件菜单里切换字幕时，同步按钮状态
-    video.textTracks.addEventListener('change', () => {
-      const t = video.textTracks[0];
-      if (t) subBtn.setAttribute('aria-pressed', String(t.mode === 'showing'));
+    // 兜底：万一浏览器仍让 video 单独全屏，就退回原生字幕，至少不丢内容
+    document.addEventListener('fullscreenchange', () => {
+      soloFull = document.fullscreenElement === video;
+      if (tr.track) tr.track.mode = soloFull ? 'showing' : 'hidden';
+      cueLayer.style.display = soloFull ? 'none' : '';
+      if (soloFull) cueLayer.textContent = ''; else paint();
     });
   }
   // 恢复上次看到哪儿
@@ -319,6 +358,18 @@ document.getElementById('reset').addEventListener('click', () => {
   video.play().catch(() => {});
 });
 
+// 全屏：统一走 stage，字幕层才能一起进去
+const fsBtn = document.getElementById('fs');
+fsBtn.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (stage.requestFullscreen) stage.requestFullscreen();
+});
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  fsBtn.setAttribute('aria-pressed', String(on));
+  fsBtn.textContent = on ? '退出全屏' : '全屏';
+});
+
 // 键盘
 document.addEventListener('keydown', (e) => {
   if (!video.src) return;
@@ -328,7 +379,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft')  { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 5); }
   if (e.key === 'f' || e.key === 'F') {
     if (document.fullscreenElement) document.exitFullscreen();
-    else if (video.requestFullscreen) video.requestFullscreen();
+    else if (stage.requestFullscreen) stage.requestFullscreen();
   }
 });
 
