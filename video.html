@@ -8,6 +8,11 @@
 <meta name="theme-color" content="#0d0f12">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d0f12'/%3E%3Crect x='3' y='3' width='26' height='26' rx='5' fill='none' stroke='%23e8c07d' stroke-width='1.6' opacity='.55'/%3E%3Cpath d='M13 10.6v10.8L22 16z' fill='%23e8c07d'/%3E%3C/svg%3E">
 <title>放映室 | i-found</title>
+<script>
+/* 首帧就决定显示哪个视图：不然刷新时会先闪一眼另一个页面的内容
+   （播放页闪出「片名 / 还没有配置片源」，列表页闪出空白） */
+document.documentElement.classList.add(/[?&]id=/.test(location.search) ? 'is-player' : 'is-list');
+</script>
 <style>
 /* ===== 只需要改这三行：把直链填进 MOVIE_SRC ===== */
 :root{
@@ -37,6 +42,9 @@ a{color:inherit;text-decoration:none;}
 .wrap{width:100%;max-width:min(var(--maxw), calc((100vh - 136px) * 16 / 9));margin:auto;}
 /* 片单页不需要迁就视频比例，按固定最大宽度铺开 */
 #listView{max-width:min(var(--maxw), calc(100vw - 36px));}
+/* 视图显隐由 <head> 里的脚本先定，JS 跑起来之前也不会串页 */
+html.is-player #listView{display:none;}
+html.is-list #playerView{display:none;}
 
 /* 标题行：片名在左，返回图标贴在右下角同一行 */
 .head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px;}
@@ -222,7 +230,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 <body>
 
 <!-- 片单：地址不带 ?id= 时显示 -->
-<div class="wrap" id="listView" hidden>
+<div class="wrap" id="listView">
   <div class="list-head">
     <div>
       <h1>放映室</h1>
@@ -235,7 +243,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   <div class="grid" id="movieGrid"></div>
 </div>
 
-<div class="wrap" id="playerView">
+<div class="wrap" id="playerView" hidden>
 
   <div class="head">
     <h1 id="filmTitle">片名</h1>
