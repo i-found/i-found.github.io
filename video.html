@@ -161,13 +161,6 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 .list-head p{margin:0;color:var(--dim);font-size:13px;}
 .list-head .back{width:32px;height:32px;}
 
-/* 版本号：和首页功能栏那个 .site-version 同一套标记，由 _workflow.py bump 统一 +1 */
-.site-version{
-  display:inline-block;margin-left:9px;font-size:11px;line-height:1;letter-spacing:.4px;
-  color:rgba(255,255,255,.26);font-weight:400;vertical-align:middle;
-  user-select:none;cursor:default;
-}
-@media (max-width:768px){ .site-version{display:none;} }
 .grid{
   display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:stretch;
   gap:20px;
@@ -232,7 +225,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 <div class="wrap" id="listView" hidden>
   <div class="list-head">
     <div>
-      <h1>放映室<span class="site-version" id="siteVersion">V1.11.62</span></h1>
+      <h1>放映室</h1>
       <p>挑一部，坐下来慢慢看</p>
     </div>
     <a class="back" href="./index.html" aria-label="返回首页" title="返回首页">

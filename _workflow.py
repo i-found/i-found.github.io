@@ -117,8 +117,6 @@ POSTER_QUALITY = 2           # ffmpeg -q:v，2 ≈ 视觉无损
 
 # ====================== 3. 站点版本号 ======================
 INDEX = os.path.join(ROOT, 'index.html')
-# 版本号出现在哪些页面：首页功能栏 + 放映室页头，一次 +1 两边同步
-VERSION_FILES = ('index.html', 'video.html')
 VERSION_PAT = re.compile(r'(<span class="site-version" id="siteVersion">)V(\d+)\.(\d+)\.(\d+)(</span>)')
 VERSION_STEP = 100           # 末位满 100 进次版本
 
@@ -603,38 +601,29 @@ def read_version():
 
 
 def bump(show=False):
-    """4) 站点版本号 +1：末位满 VERSION_STEP 进次版本，主版本手动改。
-    首页与放映室页同时改，避免两个页面版本号对不上。"""
+    """4) 首页版本号 +1：末位满 VERSION_STEP 进次版本，主版本手动改。
+    版本号只出现在首页功能栏，其它页面不写。"""
     if not os.path.isfile(INDEX):
         print('找不到 index.html')
         return None
-    cur = read_version()
-    if not cur:
+    text = open(INDEX, encoding='utf-8').read()
+    m = VERSION_PAT.search(text)
+    if not m:
         print('没找到版本号标记 <span class="site-version" id="siteVersion">V1.10.00</span>')
         return None
+    cur = 'V%d.%d.%02d' % (int(m.group(2)), int(m.group(3)), int(m.group(4)))
     if show:
         print(cur)
         return cur
-    major, minor, patch = (int(x) for x in cur[1:].split('.'))
-    patch += 1
+    major, minor, patch = int(m.group(2)), int(m.group(3)), int(m.group(4)) + 1
     if patch >= VERSION_STEP:
         patch, minor = 0, minor + 1
     new = 'V%d.%d.%02d' % (major, minor, patch)
-    touched = []
-    for name in VERSION_FILES:
-        fp = os.path.join(ROOT, name)
-        if not os.path.isfile(fp):
-            continue
-        text = open(fp, encoding='utf-8').read()
-        if not VERSION_PAT.search(text):
-            print('  跳过（页面里没有版本号标记）: %s' % name)
-            continue
-        new_text = VERSION_PAT.sub(lambda mm: '%s%s%s' % (mm.group(1), new, mm.group(5)), text, count=1)
-        raw = open(fp, 'rb').read()
-        bom = raw.startswith(b'\xef\xbb\xbf')
-        open(fp, 'wb').write(new_text.encode('utf-8-sig' if bom else 'utf-8'))
-        touched.append(name)
-    print('%s → %s（%s）' % (cur, new, '、'.join(touched)))
+    new_text = VERSION_PAT.sub(lambda mm: '%s%s%s' % (mm.group(1), new, mm.group(5)), text, count=1)
+    raw = open(INDEX, 'rb').read()
+    bom = raw.startswith(b'\xef\xbb\xbf')
+    open(INDEX, 'wb').write(new_text.encode('utf-8-sig' if bom else 'utf-8'))
+    print('%s → %s' % (cur, new))
     return new
 
 
