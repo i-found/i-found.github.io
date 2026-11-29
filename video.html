@@ -25,20 +25,22 @@ body{
   background:radial-gradient(1200px 700px at 50% -10%, #232a33 0%, var(--bg2) 35%, var(--bg1) 100%);
   color:var(--fg);
   font-family:'LXGWWenKai-Regular',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
-  padding:24px 18px 60px;
+  padding:18px 18px 22px;
 }
 a{color:inherit;text-decoration:none;}
-.wrap{max-width:var(--maxw);margin:0 auto;}
+/* 宽度同时受视口高度约束：视频 16:9 一屏放得下，按钮行不用滚 */
+.wrap{max-width:min(var(--maxw), calc((100vh - 146px) * 16 / 9));margin:0 auto;}
 
-/* 顶部导航 */
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;}
-.back{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--dim);transition:color .2s;}
-.back:hover{color:var(--accent);}
-.back svg{width:16px;height:16px;}
-.stamp{font-size:12px;color:var(--dim);letter-spacing:.08em;}
-
-/* 标题 */
-.head{margin:0 0 18px;}
+/* 标题行：片名在左，返回图标贴在右下角同一行 */
+.head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px;}
+.back{
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  width:32px;height:32px;border-radius:50%;
+  color:var(--dim);border:1px solid var(--line);
+  transition:color .2s,border-color .2s,background .2s;
+}
+.back:hover{color:var(--accent);border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.06);}
+.back svg{width:15px;height:15px;}
 .head h1{
   font-family:-apple-system,'PingFang SC','Microsoft YaHei','Helvetica Neue',Arial,sans-serif;
   font-size:clamp(22px,4.2vw,32px);
@@ -91,7 +93,7 @@ a{color:inherit;text-decoration:none;}
 }
 
 /* 工具条：整排靠右，全屏放最右 */
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin:16px 0 0;}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin:12px 0 0;}
 .btn{
   appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.04);
   color:var(--fg);font:inherit;font-size:13px;
@@ -142,7 +144,8 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 
 
 @media (max-width:640px){
-  body{padding:16px 12px 44px;}
+  body{padding:12px 12px 16px;}
+  .head{margin-bottom:10px;}
   .stage{border-radius:12px;}
   .tip{display:none !important;}
   .btn{padding:7px 12px;font-size:12.5px;}
@@ -152,16 +155,11 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 <body>
 <div class="wrap">
 
-  <div class="top">
-    <a class="back" href="./index.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
-      返回首页
-    </a>
-    <span class="stamp">i-found 放映室</span>
-  </div>
-
   <div class="head">
     <h1 id="filmTitle">片名</h1>
+    <a class="back" href="./index.html" aria-label="返回首页" title="返回首页">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+    </a>
   </div>
 
   <div class="stage pending" id="stage">
