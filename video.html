@@ -306,6 +306,20 @@ if (EMBED_URL) {
       cueLayer.style.display = soloFull ? 'none' : '';
       if (soloFull) cueLayer.textContent = ''; else paint();
     });
+
+    // iOS 不支持元素全屏，只会拉起系统播放器，那里只认原生字幕
+    ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) => {
+      video.addEventListener(ev, () => {
+        soloFull = ev === 'webkitbeginfullscreen';
+        const apply = () => {
+          if (tr.track) tr.track.mode = soloFull ? 'showing' : 'hidden';
+          cueLayer.style.display = soloFull ? 'none' : '';
+          if (soloFull) cueLayer.textContent = ''; else paint();
+        };
+        apply();
+        setTimeout(apply, 150);   // 系统播放器会把轨道状态重置一次
+      });
+    });
   }
   // 恢复上次看到哪儿
   video.addEventListener('loadedmetadata', () => {
