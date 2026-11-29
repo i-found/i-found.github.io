@@ -70,6 +70,14 @@ import time
 import urllib.parse
 from datetime import datetime, timezone
 
+# Windows 控制台默认 GBK，打印生僻字文件名会直接抛 UnicodeEncodeError 中断脚本，
+# 这里统一改成「编不出来的字符替换掉」而不是崩掉。
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 VID = os.path.join(ROOT, 'vid')
 SRC = r'D:\个人网站\动态视频'
@@ -109,6 +117,8 @@ POSTER_QUALITY = 2           # ffmpeg -q:v，2 ≈ 视觉无损
 
 # ====================== 3. 站点版本号 ======================
 INDEX = os.path.join(ROOT, 'index.html')
+# 版本号出现在哪些页面：首页功能栏 + 放映室页头，一次 +1 两边同步
+VERSION_FILES = ('index.html', 'video.html')
 VERSION_PAT = re.compile(r'(<span class="site-version" id="siteVersion">)V(\d+)\.(\d+)\.(\d+)(</span>)')
 VERSION_STEP = 100           # 末位满 100 进次版本
 
@@ -119,8 +129,8 @@ MEDIA_EXTS = 'mp4|m4a|mp3|ogg|jpe?g|png|webp|gif'
 
 # <script src="x.js"> / <link href="x.css"> / <img src="x.png"> / <video poster="x.jpg">
 ATTR_REF = re.compile(r'\b(src|href|poster)="([^"?]+\.(?:%s))(?:\?[^"]*)?"' % EXTS)
-# 写在 JS 字符串里的本地资源： "vid/x.mp4" / "../../vid/x.jpg"
-STR_REF = re.compile(r'"((?:\./|\.\./)*(?:vid|img|Albums)/[^"?]+\.(?:%s))(?:\?[^"]*)?"' % MEDIA_EXTS)
+# 写在 JS 字符串里的本地资源： "vid/x.mp4" / '../../vid/x.jpg' / './img/x.jpg'（单双引号都认）
+STR_REF = re.compile(r'''(["'])((?:\./|\.\./)*(?:vid|img|Albums)/[^"'?]+\.(?:%s))(?:\?[^"']*)?\1''' % MEDIA_EXTS)
 # 写在 JS 字符串里的 R2 资源： "https://media.meimei.qzz.io/vid/x.mp4?v=..."
 ABS_REF = re.compile(r'%s/([^"\'?\s)]+?\.(?:%s))(?:\?v=[0-9a-f]+)?'
                      % (re.escape(MEDIA_BASE), MEDIA_EXTS))
@@ -517,14 +527,14 @@ def _stamp_attr(fp, text):
 
 
 def _stamp_str(fp, text):
-    """JS 字符串里的本地媒体路径"""
+    """JS 字符串里的本地媒体路径（保留原来的引号风格）"""
     def repl(m):
-        rel = m.group(1)
+        q, rel = m.group(1), m.group(2)
         target = resolve(os.path.dirname(fp), rel)
         if not target:
             _note_missing(os.path.relpath(fp, ROOT) + ' -> ' + rel)
             return m.group(0)
-        return '"%s?v=%s"' % (rel, digest(target))
+        return '%s%s?v=%s%s' % (q, rel, digest(target), q)
     return STR_REF.sub(repl, text)
 
 
@@ -593,28 +603,38 @@ def read_version():
 
 
 def bump(show=False):
-    """4) 首页版本号 +1：末位满 VERSION_STEP 进次版本，主版本手动改。"""
+    """4) 站点版本号 +1：末位满 VERSION_STEP 进次版本，主版本手动改。
+    首页与放映室页同时改，避免两个页面版本号对不上。"""
     if not os.path.isfile(INDEX):
         print('找不到 index.html')
         return None
-    text = open(INDEX, encoding='utf-8').read()
-    m = VERSION_PAT.search(text)
-    if not m:
+    cur = read_version()
+    if not cur:
         print('没找到版本号标记 <span class="site-version" id="siteVersion">V1.10.00</span>')
         return None
-    cur = 'V%d.%d.%02d' % (int(m.group(2)), int(m.group(3)), int(m.group(4)))
     if show:
         print(cur)
         return cur
-    major, minor, patch = int(m.group(2)), int(m.group(3)), int(m.group(4)) + 1
+    major, minor, patch = (int(x) for x in cur[1:].split('.'))
+    patch += 1
     if patch >= VERSION_STEP:
         patch, minor = 0, minor + 1
     new = 'V%d.%d.%02d' % (major, minor, patch)
-    new_text = VERSION_PAT.sub(lambda mm: '%s%s%s' % (mm.group(1), new, mm.group(5)), text, count=1)
-    raw = open(INDEX, 'rb').read()
-    bom = raw.startswith(b'\xef\xbb\xbf')
-    open(INDEX, 'wb').write(new_text.encode('utf-8-sig' if bom else 'utf-8'))
-    print('%s → %s' % (cur, new))
+    touched = []
+    for name in VERSION_FILES:
+        fp = os.path.join(ROOT, name)
+        if not os.path.isfile(fp):
+            continue
+        text = open(fp, encoding='utf-8').read()
+        if not VERSION_PAT.search(text):
+            print('  跳过（页面里没有版本号标记）: %s' % name)
+            continue
+        new_text = VERSION_PAT.sub(lambda mm: '%s%s%s' % (mm.group(1), new, mm.group(5)), text, count=1)
+        raw = open(fp, 'rb').read()
+        bom = raw.startswith(b'\xef\xbb\xbf')
+        open(fp, 'wb').write(new_text.encode('utf-8-sig' if bom else 'utf-8'))
+        touched.append(name)
+    print('%s → %s（%s）' % (cur, new, '、'.join(touched)))
     return new
 
 
