@@ -108,6 +108,19 @@ html.is-list #playerView{display:none;}
   padding:6px 10px;border-radius:8px;line-height:1.6;
 }
 
+/* 源站恢复中的提示条：压在画面上缘，不挡播放控件 */
+.notice{
+  position:absolute; left:50%; top:14px; transform:translateX(-50%);
+  max-width:88%;
+  padding:8px 14px; border-radius:999px;
+  background:rgba(10,12,15,.82); border:1px solid var(--line);
+  color:var(--fg); font-size:12.5px; line-height:1.5; text-align:center;
+  backdrop-filter:blur(6px);
+  opacity:0; pointer-events:none; transition:opacity .3s ease;
+  z-index:5;
+}
+.notice.show{opacity:1;}
+
 /* 工具条：整排靠右，全屏放最右 */
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;margin:12px 0 0;}
 .btn{
@@ -255,6 +268,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
     <div class="cue-layer" id="cueLayer"></div>
+    <div class="notice" id="notice"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
     <div class="empty">
       <b>还没有配置片源</b>
@@ -409,22 +423,66 @@ if (IS_LIST) {
   if (POSTER) video.poster = POSTER;
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
-    const hls = new window.Hls({
-      maxBufferLength: 30,
-      maxMaxBufferLength: 60,
-      backBufferLength: 30,
-      enableWorker: true,
-      lowLatencyMode: false
-    });
-    hls.loadSource(MOVIE_SRC);
-    hls.attachMedia(video);
-    hls.on(window.Hls.Events.ERROR, (_, data) => {
-      if (!data.fatal) return;
-      if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-      else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-      else { flash('播放出错，请刷新重试'); hls.destroy(); }
-    });
-    window.__hls = hls;
+    const noticeEl = document.getElementById('notice');
+    const setNotice = (txt) => {
+      if (!txt) { noticeEl.classList.remove('show'); return; }
+      noticeEl.textContent = txt;
+      noticeEl.classList.add('show');
+    };
+
+    /* 源站（instabox）闲置 30 分钟会挂起，重启要几秒到十几秒；
+       replicas 唤醒要 5~20 秒。fatal 之后就整条重建，退避重试。 */
+    let recoverStep = 0;
+    let hls = null;
+
+    const build = () => {
+      hls = new window.Hls({
+        maxBufferLength: 30,
+        maxMaxBufferLength: 60,
+        backBufferLength: 30,
+        enableWorker: true,
+        lowLatencyMode: false,
+        // 单个请求自己先多等一会儿，把冷启动耗在 hls 内部而不是重连
+        manifestLoadPolicy: {
+          default: {
+            maxTimeToFirstByteMs: 15000,
+            maxLoadTimeMs: 30000,
+            timeoutRetry: { maxNumRetry: 2, retryDelayMs: 1000, maxRetryDelayMs: 4000 },
+            errorRetry:   { maxNumRetry: 3, retryDelayMs: 1000, maxRetryDelayMs: 8000 }
+          }
+        },
+        fragLoadPolicy: {
+          default: {
+            maxTimeToFirstByteMs: 20000,
+            maxLoadTimeMs: 60000,
+            timeoutRetry: { maxNumRetry: 3, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
+            errorRetry:   { maxNumRetry: 4, retryDelayMs: 1000, maxRetryDelayMs: 10000 }
+          }
+        }
+      });
+      hls.loadSource(MOVIE_SRC);
+      hls.attachMedia(video);
+      hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+        recoverStep = 0;
+        setNotice('');
+      });
+      hls.on(window.Hls.Events.ERROR, (_, data) => {
+        if (!data.fatal) return;
+        if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+        recoverStep++;
+        if (recoverStep > 6) {
+          setNotice('片源暂时不可用，过几分钟刷新再试');
+          return;
+        }
+        const delay = Math.min(3000 * Math.pow(1.7, recoverStep - 1), 30000);
+        setNotice('片源正在恢复，' + Math.round(delay / 1000) + ' 秒后自动重试');
+        try { hls.destroy(); } catch (_) {}
+        setTimeout(build, delay);
+      });
+      window.__hls = hls;
+    };
+
+    build();
   } else {
     // Safari / iOS 原生支持 HLS；mp4 直链走这里
     video.src = MOVIE_SRC;
