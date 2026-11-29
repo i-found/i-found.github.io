@@ -195,7 +195,9 @@ const MOVIE_SRC  = _DBG.get('src') || "https://video.roci.qzz.io/hls/index.m3u8"
    ①-b  字幕地址（WebVTT，.vtt），留空则不带字幕
         直链模式下自动加载，右下角出现「字幕」按钮可开关
    ============================================================ */
-const SUBTITLE   = _DBG.get('sub') || "https://video.roci.qzz.io/My.Love.2021.vtt";
+const SUBTITLE   = _DBG.get('sub') || "./subs/My.Love.2021.vtt";
+/* 同域副本读不到时，退回远端原始地址 */
+const SUB_FALLBACK = "https://video.roci.qzz.io/My.Love.2021.vtt";
 /* ============================================================
    ②  外部嵌入地址（iframe）——和 MOVIE_SRC 二选一，填了它优先
        Google Drive：https://drive.google.com/file/d/<文件ID>/preview
@@ -215,18 +217,20 @@ const stage  = document.getElementById('stage');
 const video  = document.getElementById('player');
 const titleEl= document.getElementById('filmTitle');
 const KEY    = 'movie-progress:' + (MOVIE_SRC || 'draft');
-const TIP_KEY= 'movie-tip-seen';
+const TIP_KEY= 'movie-tip-seen:v2';
 
 if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
 
-/* 快捷键提示：只在第一次打开时浮在画面左侧，5 秒后自己淡出 */
+/* 快捷键提示：首次打开显示 5 秒；真的看完才记「已看过」，刷太快下次还会出现 */
 const tipEl = document.getElementById('tip');
 let tipSeen = false;
 try { tipSeen = !!localStorage.getItem(TIP_KEY); } catch (e) {}
 if (!tipSeen) {
   tipEl.classList.add('show');
-  try { localStorage.setItem(TIP_KEY, '1'); } catch (e) {}
-  setTimeout(() => tipEl.classList.remove('show'), 5000);
+  setTimeout(() => {
+    tipEl.classList.remove('show');
+    try { localStorage.setItem(TIP_KEY, '1'); } catch (e) {}
+  }, 5000);
 }
 
 if (EMBED_URL) {
@@ -308,19 +312,21 @@ if (EMBED_URL) {
     };
 
     // 自己解析 VTT，不经过浏览器，字号阴影才完全说了算
+    // 逐条正则匹配，不依赖空行分块：有的 VTT 条目之间没有空行，按块切会整份解析成 0 条
     const parseVTT = (txt) => {
       const out = [];
-      txt.replace(/\r/g, '').split(/\n{2,}/).forEach((block) => {
-        const lines = block.split('\n').filter((l) => l.trim());
-        const i = lines.findIndex((l) => l.includes('-->'));
-        if (i < 0) return;
-        const parts = lines[i].split('-->');
-        const st = toSec(parts[0]);
-        const en = toSec((parts[1] || '').split(/\s+/)[0]);
-        if (!isFinite(st) || !isFinite(en)) return;
-        const text = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim();
-        if (text) out.push({ s: st, e: en, text: text });
-      });
+      const TS = '(\\d{1,2}:\\d{2}(?::\\d{2})?[.,]\\d{1,3})';
+      const re = new RegExp(
+        TS + '\\s*-->\\s*' + TS + '[^\\n]*\\n([\\s\\S]*?)' +
+        '(?=\\n\\s*\\n|\\n\\d{1,2}:\\d{2}(?::\\d{2})?[.,]\\d{1,3}\\s*-->|$)', 'g'
+      );
+      let m;
+      while ((m = re.exec(txt)) !== null) {
+        const st = toSec(m[1]);
+        const en = toSec(m[2]);
+        const text = m[3].replace(/<[^>]+>/g, '').trim();
+        if (isFinite(st) && isFinite(en) && text) out.push({ s: st, e: en, text: text });
+      }
       return out.sort((x, y) => x.s - y.s);
     };
 
@@ -339,10 +345,18 @@ if (EMBED_URL) {
       cueLayer.textContent = s;
     };
 
-    fetch(SUBTITLE, { mode: 'cors' })
-      .then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })
-      .then((txt) => { cues = parseVTT(txt); paint(); })
-      .catch(() => flash('字幕加载失败'));
+    const getSub = (u) => fetch(u, { mode: 'cors' })
+      .then((r) => { if (!r.ok) throw new Error(u + ' ' + r.status); return r.text(); });
+
+    getSub(SUBTITLE)
+      .catch(() => getSub(SUB_FALLBACK))     // 同域副本没了就回远端，两边都失效才算失败
+      .then((txt) => {
+        cues = parseVTT(txt);
+        window.__subCues = cues.length;          // 控制台可查解析出多少条
+        if (!cues.length) flash('字幕解析为空');
+        paint();
+      })
+      .catch((e) => { window.__subErr = String(e); flash('字幕加载失败'); });
 
     video.addEventListener('timeupdate', paint);
     video.addEventListener('seeked', paint);
