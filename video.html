@@ -431,7 +431,10 @@ if (IS_LIST) {
     };
 
     /* 源站（instabox）闲置 30 分钟会挂起，重启要几秒到十几秒；
-       replicas 唤醒要 5~20 秒。fatal 之后就整条重建，退避重试。 */
+       被强制挂起后还有 5~135 分钟冷却，期间谁都叫不醒。
+       所以重试不设次数上限，一直撑到恢复为止，用户不用刷新。 */
+    const RECOVER_WINDOW = 45 * 60 * 1000;   // 冷却最长 135 分钟，这里撑 45 分钟
+    let recoverUntil = Date.now() + RECOVER_WINDOW;
     let recoverStep = 0;
     let hls = null;
 
@@ -464,17 +467,18 @@ if (IS_LIST) {
       hls.attachMedia(video);
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
         recoverStep = 0;
+        recoverUntil = Date.now() + RECOVER_WINDOW;
         setNotice('');
       });
       hls.on(window.Hls.Events.ERROR, (_, data) => {
         if (!data.fatal) return;
         if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
-        recoverStep++;
-        if (recoverStep > 6) {
-          setNotice('片源暂时不可用，过几分钟刷新再试');
+        if (Date.now() > recoverUntil) {
+          setNotice('片源暂时不可用，稍后刷新页面再试');
           return;
         }
-        const delay = Math.min(3000 * Math.pow(1.7, recoverStep - 1), 30000);
+        const delay = Math.min(3000 * Math.pow(1.35, recoverStep), 30000);
+        recoverStep++;
         setNotice('片源正在恢复，' + Math.round(delay / 1000) + ' 秒后自动重试');
         try { hls.destroy(); } catch (_) {}
         setTimeout(build, delay);
