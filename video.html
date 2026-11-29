@@ -412,7 +412,7 @@ if (IS_LIST) {
   if (SUBTITLE) {
     const cueLayer = document.getElementById('cueLayer');
     const subBtn   = document.getElementById('sub');
-    let cueOn = true;
+    let cueOn = false;   // 字幕默认关闭，手动点「字幕」才显示
     let cues = [];
     let tr = null;
 
@@ -428,15 +428,15 @@ if (IS_LIST) {
     if (isIOS) {
       tr = document.createElement('track');
       tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
-      tr.src = SUBTITLE; tr.default = true;
+      tr.src = SUBTITLE;              // 不加 default，否则系统播放器会自己把字幕打开
       video.appendChild(tr);
       if (tr.track) tr.track.mode = 'hidden';
-      // 系统播放器只认 <track>，进全屏时临时切回原生渲染
+      // 系统播放器只认 <track>，进全屏时按「字幕」开关同步，避免和自绘层重复出现
       ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) => {
         video.addEventListener(ev, () => {
           const inFull = ev === 'webkitbeginfullscreen';
           const apply = () => {
-            if (tr.track) tr.track.mode = inFull ? 'showing' : 'hidden';
+            if (tr.track) tr.track.mode = (inFull && cueOn) ? 'showing' : 'hidden';
             cueLayer.style.display = inFull ? 'none' : '';
           };
           apply();
@@ -501,8 +501,8 @@ if (IS_LIST) {
     video.addEventListener('seeked', paint);
 
     subBtn.style.display = '';
-    subBtn.setAttribute('aria-pressed', 'true');
-    cueLayer.classList.add('show');
+    subBtn.setAttribute('aria-pressed', 'false');
+    cueLayer.classList.toggle('show', cueOn);
     subBtn.addEventListener('click', () => {
       cueOn = !cueOn;
       cueLayer.classList.toggle('show', cueOn);
@@ -530,6 +530,7 @@ if (IS_LIST) {
   video.addEventListener('ended', () => {
     localStorage.removeItem(KEY);
     if (document.fullscreenElement) document.exitFullscreen();
+    else if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen();
   });
 }
 
@@ -540,17 +541,33 @@ document.getElementById('reset').addEventListener('click', () => {
   video.play().catch(() => {});
 });
 
-// 全屏：统一走 stage，字幕层才能一起进去
+// 全屏：电脑走 stage（字幕层能一起进去），iPhone 只支持 video 元素原生全屏
 const fsBtn = document.getElementById('fs');
-fsBtn.addEventListener('click', () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else if (stage.requestFullscreen) stage.requestFullscreen();
-});
-document.addEventListener('fullscreenchange', () => {
-  const on = !!document.fullscreenElement;
+const inFullscreen = () => !!(
+  document.fullscreenElement || document.webkitFullscreenElement || video.webkitDisplayingFullscreen
+);
+const enterFullscreen = () => {
+  if (stage.requestFullscreen) return stage.requestFullscreen();
+  if (stage.webkitRequestFullscreen) return stage.webkitRequestFullscreen.call(stage);
+  if (video.webkitEnterFullscreen) return video.webkitEnterFullscreen();   // iPhone / iPad Safari
+};
+const exitFullscreen = () => {
+  if (document.exitFullscreen) return document.exitFullscreen();
+  if (document.webkitExitFullscreen) return document.webkitExitFullscreen.call(document);
+  if (video.webkitExitFullscreen) return video.webkitExitFullscreen();     // iPhone / iPad Safari
+};
+const syncFsBtn = () => {
+  const on = inFullscreen();
   fsBtn.setAttribute('aria-pressed', String(on));
   fsBtn.textContent = on ? '退出全屏' : '全屏';
+};
+fsBtn.addEventListener('click', () => {
+  if (inFullscreen()) exitFullscreen(); else enterFullscreen();
 });
+document.addEventListener('fullscreenchange', syncFsBtn);
+document.addEventListener('webkitfullscreenchange', syncFsBtn);
+video.addEventListener('webkitbeginfullscreen', syncFsBtn);
+video.addEventListener('webkitendfullscreen', syncFsBtn);
 
 // 键盘
 document.addEventListener('keydown', (e) => {
@@ -560,8 +577,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { e.preventDefault(); video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); }
   if (e.key === 'ArrowLeft')  { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 5); }
   if (e.key === 'f' || e.key === 'F') {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (stage.requestFullscreen) stage.requestFullscreen();
+    if (inFullscreen()) exitFullscreen(); else enterFullscreen();
   }
 });
 
