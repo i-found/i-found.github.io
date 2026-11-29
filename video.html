@@ -175,7 +175,6 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   <div class="bar">
     <span class="tip" id="tip">空格 播放 / 暂停 · ← → 快退 / 快进 · F 全屏</span>
     <button class="btn" id="sub" aria-pressed="true" style="display:none">字幕</button>
-    <button class="btn" id="theater" aria-pressed="false">影院模式</button>
     <button class="btn" id="reset">重头播放</button>
     <button class="btn" id="fs" aria-pressed="false">全屏</button>
   </div>
@@ -232,7 +231,6 @@ if (EMBED_URL) {
   stage.classList.add('embed-mode');
   if (EMBED_PORTRAIT) {
     stage.classList.add('portrait');
-    document.getElementById('theater').style.display = 'none';
   }
   document.getElementById('reset').style.display = 'none';
   document.getElementById('fs').style.display = 'none';
@@ -385,15 +383,6 @@ if (EMBED_URL) {
     if (document.fullscreenElement) document.exitFullscreen();
   });
 }
-
-// 影院模式（把页面调暗、播放器撑开）
-const theaterBtn = document.getElementById('theater');
-theaterBtn.addEventListener('click', () => {
-  const on = theaterBtn.getAttribute('aria-pressed') === 'true';
-  theaterBtn.setAttribute('aria-pressed', String(!on));
-  document.documentElement.style.setProperty('--maxw', on ? '1080px' : '1440px');
-  document.body.style.padding = on ? '24px 18px 60px' : '8px 8px 40px';
-});
 
 // 重头播放
 document.getElementById('reset').addEventListener('click', () => {
