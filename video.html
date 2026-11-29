@@ -217,21 +217,13 @@ const stage  = document.getElementById('stage');
 const video  = document.getElementById('player');
 const titleEl= document.getElementById('filmTitle');
 const KEY    = 'movie-progress:' + (MOVIE_SRC || 'draft');
-const TIP_KEY= 'movie-tip-seen:v2';
 
 if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
 
-/* 快捷键提示：首次打开显示 5 秒；真的看完才记「已看过」，刷太快下次还会出现 */
+/* 快捷键提示：每次打开页面都显示 5 秒，不记录访问状态 */
 const tipEl = document.getElementById('tip');
-let tipSeen = false;
-try { tipSeen = !!localStorage.getItem(TIP_KEY); } catch (e) {}
-if (!tipSeen) {
-  tipEl.classList.add('show');
-  setTimeout(() => {
-    tipEl.classList.remove('show');
-    try { localStorage.setItem(TIP_KEY, '1'); } catch (e) {}
-  }, 5000);
-}
+tipEl.classList.add('show');
+setTimeout(() => tipEl.classList.remove('show'), 5000);
 
 if (EMBED_URL) {
   // iframe 模式：播放控制全交给片源方，本地这些按钮没有意义
