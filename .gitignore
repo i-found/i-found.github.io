@@ -37,3 +37,16 @@ _lab/
 
 # 电影转码出的 HLS 切片（几百个 ts，几个 GB），传完 instabox 就删。
 _hls_out/
+
+# 视频 HLS 代理 Worker（hls-proxy）的源码与部署配置，本机运维文件，不进仓库。
+hls-proxy.js
+wrangler.toml
+_backup_hls-proxy-original.js
+
+# wrangler 构建缓存与调试日志。
+.wrangler/
+_dev*.log
+_dev*.err
+_tail.*
+_vlog.txt
+_cf_upload.mjs
