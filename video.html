@@ -285,7 +285,8 @@ const MOVIES = [
     en: 'Lost in Translation',
     year: '2003',
     desc: '东京的酒店里，两个失眠的异乡人。上译国配，简中字幕。',
-    src: 'https://video.roci.qzz.io/hls/lost-in-translation/index.m3u8',
+    ready: false,   // 片源还没上传，先不上架；传好 vid/lost-in-translation-2003.mp4 后删掉这行
+    src: 'https://video.roci.qzz.io/vid/lost-in-translation-2003.mp4',
     sub: './subs/Lost.in.Translation.2003.vtt',
     subFallback: 'https://video.roci.qzz.io/Lost.in.Translation.2003.vtt',
     poster: './img/lost-in-translation.jpg'
@@ -305,7 +306,7 @@ const MOVIES = [
 
 /* 调试开关：地址后面加 ?src=xxx&sub=yyy 可临时换片源，不写代码也能试 */
 const _DBG     = new URLSearchParams(location.search);
-const _CUR     = MOVIES.find((m) => m.id === _DBG.get('id')) || null;
+const _CUR     = MOVIES.find((m) => m.id === _DBG.get('id') && m.ready !== false) || null;
 const IS_LIST  = !_CUR && !_DBG.get('src');    // 无 id 无调试参数 -> 片单
 
 const MOVIE_SRC  = _DBG.get('src') || (_CUR ? _CUR.src : '');
@@ -337,7 +338,7 @@ const playerView = document.getElementById('playerView');
 /* 片单卡片：一个文件里既当列表页又当播放页，?id= 决定看哪个 */
 function renderList() {
   const grid = document.getElementById('movieGrid');
-  MOVIES.forEach((m) => {
+  MOVIES.filter((m) => m.ready !== false).forEach((m) => {
     const a = document.createElement('a');
     a.className = 'movie-card';
     a.href = './video.html?id=' + encodeURIComponent(m.id);
