@@ -256,34 +256,80 @@ if (EMBED_URL) {
     const cueLayer = document.getElementById('cueLayer');
     const subBtn   = document.getElementById('sub');
     let cueOn = true;
-    let soloFull = false;   // 浏览器把 video 单独全屏时的降级状态
+    let cues = [];
+    let tr = null;
 
     // 先把字体拉进来，否则首句字幕会先画成系统字体
     if (document.fonts && document.fonts.load) {
       document.fonts.load('16px SweiLyric', '字幕').catch(() => {});
     }
 
-    const tr = document.createElement('track');
-    tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
-    tr.src = SUBTITLE; tr.default = true;
-    video.appendChild(tr);
+    // 除了 iOS，一律不挂 <track>：原生菜单里的「字幕」项就是因为有轨道才出现的，
+    // 而我们自己画层，那一项点了也不会有反应，干脆让它不存在
+    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isIOS) {
+      tr = document.createElement('track');
+      tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
+      tr.src = SUBTITLE; tr.default = true;
+      video.appendChild(tr);
+      if (tr.track) tr.track.mode = 'hidden';
+      // 系统播放器只认 <track>，进全屏时临时切回原生渲染
+      ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) => {
+        video.addEventListener(ev, () => {
+          const inFull = ev === 'webkitbeginfullscreen';
+          const apply = () => {
+            if (tr.track) tr.track.mode = inFull ? 'showing' : 'hidden';
+            cueLayer.style.display = inFull ? 'none' : '';
+          };
+          apply();
+          setTimeout(apply, 150);   // 系统播放器会把轨道状态重置一次
+        });
+      });
+    }
+
+    const toSec = (v) => {
+      const p = v.trim().replace(',', '.').split(':').map(Number);
+      return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+    };
+
+    // 自己解析 VTT，不经过浏览器，字号阴影才完全说了算
+    const parseVTT = (txt) => {
+      const out = [];
+      txt.replace(/\r/g, '').split(/\n{2,}/).forEach((block) => {
+        const lines = block.split('\n').filter((l) => l.trim());
+        const i = lines.findIndex((l) => l.includes('-->'));
+        if (i < 0) return;
+        const parts = lines[i].split('-->');
+        const st = toSec(parts[0]);
+        const en = toSec((parts[1] || '').split(/\s+/)[0]);
+        if (!isFinite(st) || !isFinite(en)) return;
+        const text = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+        if (text) out.push({ s: st, e: en, text: text });
+      });
+      return out.sort((x, y) => x.s - y.s);
+    };
 
     const paint = () => {
-      const t = tr.track;
-      if (!t || !cueLayer) return;
-      // default=true 会让浏览器自己接管渲染，这里一直按住
-      if (!soloFull && t.mode !== 'hidden') t.mode = 'hidden';
-      const cues = t.activeCues;
-      if (!cueOn || !cues || !cues.length) { cueLayer.textContent = ''; return; }
+      if (!cueOn || !cues.length) { cueLayer.textContent = ''; return; }
+      const t = video.currentTime;
+      let lo = 0, hi = cues.length - 1, k = -1;
+      while (lo <= hi) {                 // 二分找最后一条已开始的字幕
+        const m = (lo + hi) >> 1;
+        if (cues[m].s <= t) { k = m; lo = m + 1; } else hi = m - 1;
+      }
       let s = '';
-      for (let i = 0; i < cues.length; i++) s += (i ? '\n' : '') + cues[i].text;
+      for (let i = Math.max(0, k - 4); i <= k; i++) {
+        if (cues[i].s <= t && t < cues[i].e) s += (s ? '\n' : '') + cues[i].text;
+      }
       cueLayer.textContent = s;
     };
 
-    if (tr.track) {
-      tr.track.mode = 'hidden';
-      tr.track.addEventListener('cuechange', paint);
-    }
+    fetch(SUBTITLE, { mode: 'cors' })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then((txt) => { cues = parseVTT(txt); paint(); })
+      .catch(() => flash('字幕加载失败'));
+
     video.addEventListener('timeupdate', paint);
     video.addEventListener('seeked', paint);
 
@@ -292,32 +338,9 @@ if (EMBED_URL) {
     cueLayer.classList.add('show');
     subBtn.addEventListener('click', () => {
       cueOn = !cueOn;
-      cueLayer.textContent = '';
       cueLayer.classList.toggle('show', cueOn);
-      if (cueOn) paint();
+      paint();
       subBtn.setAttribute('aria-pressed', String(cueOn));
-    });
-
-    // 兜底：万一浏览器仍让 video 单独全屏，就退回原生字幕，至少不丢内容
-    document.addEventListener('fullscreenchange', () => {
-      soloFull = document.fullscreenElement === video;
-      if (tr.track) tr.track.mode = soloFull ? 'showing' : 'hidden';
-      cueLayer.style.display = soloFull ? 'none' : '';
-      if (soloFull) cueLayer.textContent = ''; else paint();
-    });
-
-    // iOS 不支持元素全屏，只会拉起系统播放器，那里只认原生字幕
-    ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) => {
-      video.addEventListener(ev, () => {
-        soloFull = ev === 'webkitbeginfullscreen';
-        const apply = () => {
-          if (tr.track) tr.track.mode = soloFull ? 'showing' : 'hidden';
-          cueLayer.style.display = soloFull ? 'none' : '';
-          if (soloFull) cueLayer.textContent = ''; else paint();
-        };
-        apply();
-        setTimeout(apply, 150);   // 系统播放器会把轨道状态重置一次
-      });
     });
   }
   // 恢复上次看到哪儿
