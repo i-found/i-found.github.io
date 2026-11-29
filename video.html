@@ -412,7 +412,7 @@ if (IS_LIST) {
   if (SUBTITLE) {
     const cueLayer = document.getElementById('cueLayer');
     const subBtn   = document.getElementById('sub');
-    let cueOn = false;   // 字幕默认关闭，手动点「字幕」才显示
+    let cueOn = true;    // 字幕默认开启，系统原生那份已经去掉，不会重复
     let cues = [];
     let tr = null;
 
@@ -501,7 +501,7 @@ if (IS_LIST) {
     video.addEventListener('seeked', paint);
 
     subBtn.style.display = '';
-    subBtn.setAttribute('aria-pressed', 'false');
+    subBtn.setAttribute('aria-pressed', String(cueOn));
     cueLayer.classList.toggle('show', cueOn);
     subBtn.addEventListener('click', () => {
       cueOn = !cueOn;
