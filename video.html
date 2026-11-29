@@ -100,20 +100,14 @@ a{color:inherit;text-decoration:none;}
 }
 .btn:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18);}
 .btn[aria-pressed="true"]{color:#111;background:var(--accent);border-color:transparent;}
-/* 快捷键提示：浮在画面左侧，只在第一次访问时出现 5 秒 */
+/* 快捷键提示：和按钮同一行，靠左；首次访问显示 5 秒后淡出 */
 .tip{
-  position:absolute;left:18px;top:50%;transform:translateY(-50%);
-  z-index:5;pointer-events:none;
-  font-size:12.5px;line-height:1.9;
-  color:rgba(255,255,255,.86);
-  background:rgba(0,0,0,.5);
-  border:1px solid rgba(255,255,255,.09);
-  border-radius:10px;padding:11px 15px;
-  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  opacity:0;visibility:hidden;
-  transition:opacity .45s ease,visibility .45s ease;
+  margin-right:auto;
+  font-size:12px;color:var(--dim);
+  opacity:0;pointer-events:none;
+  transition:opacity .45s ease;
 }
-.tip.show{opacity:1;visibility:visible;}
+.tip.show{opacity:1;}
 
 /* 字幕：原生 ::cue 只认背景色，字号/阴影都会被忽略，只能自己画一层 */
 @font-face{
@@ -178,10 +172,10 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
       <b>还没有配置片源</b>
       <span>打开 video.html，把直链填进 <code>MOVIE_SRC</code>，或把嵌入地址填进 <code>EMBED_URL</code></span>
     </div>
-    <div class="tip" id="tip">空格 播放 / 暂停<br>← → 快退 / 快进<br>F 全屏</div>
   </div>
 
   <div class="bar">
+    <span class="tip" id="tip">空格 播放 / 暂停 · ← → 快退 / 快进 · F 全屏</span>
     <button class="btn" id="sub" aria-pressed="true" style="display:none">字幕</button>
     <button class="btn" id="theater" aria-pressed="false">影院模式</button>
     <button class="btn" id="reset">重头播放</button>
@@ -248,7 +242,7 @@ if (EMBED_URL) {
   }
   document.getElementById('reset').style.display = 'none';
   document.getElementById('fs').style.display = 'none';
-  document.getElementById('tip').innerHTML = '进度、画质、全屏<br>由片源方播放器控制';
+  document.getElementById('tip').textContent = '进度、画质、全屏由片源方播放器控制';
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
   if (POSTER) video.poster = POSTER;
