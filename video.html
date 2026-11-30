@@ -142,6 +142,11 @@ html.is-list #playerView{display:none;}
 
 /* 字幕：原生 ::cue 只认背景色，字号/阴影都会被忽略，只能自己画一层 */
 @font-face{
+  font-family:'HanYiZYJ';
+  src:url('./font/HanYiZhongYuanJian.woff2') format('woff2');
+  font-weight:400; font-style:normal; font-display:swap;
+}
+@font-face{
   font-family:'SweiLyric';
   src:url('./font/SweiSpringSugarCJKtc-ExtraLight-full.woff2') format('woff2');
   font-weight:400; font-style:normal; font-display:block;
@@ -151,8 +156,8 @@ video::cue{ background-color:transparent; }
   position:absolute; left:6%; right:6%; bottom:7%;
   text-align:center; pointer-events:none;
   color:#fff;
-  /* 优先用本机装的汉仪中圆简（不内嵌，避免分发商业字体）；没装才退回自托管的 SweiLyric */
-  font-family:'汉仪中圆简','HanYiZhongYuanJian','SweiLyric','PingFang SC','Microsoft YaHei',sans-serif;
+  /* 汉仪中圆简已转 woff2 自托管，任何设备一视同仁；本机装了同名字体时会优先用它 */
+  font-family:'HanYiZYJ','汉仪中圆简','HYZhongYuanJ','SweiLyric','PingFang SC','Microsoft YaHei',sans-serif;
   font-size:clamp(15px,2.05vw,36px);
   font-weight:400; letter-spacing:.01em; line-height:1.5;
   text-shadow:0 0 5px rgba(0,0,0,.92), 0 1px 2px rgba(0,0,0,.95), 0 2px 12px rgba(0,0,0,.7);
@@ -511,21 +516,9 @@ if (IS_LIST) {
     let cues = [];
     let tr = null;
 
-    // 本机装了汉仪中圆简就不必下载 woff2；没有才把备选字体预先拉进来，避免首句字幕闪成系统字体
-    const hasLocalFont = (name) => {
-      try {
-        const c = document.createElement('canvas').getContext('2d');
-        const probe = '汉仪中圆简字体探测ABC';
-        c.font = '40px monospace';
-        const w0 = c.measureText(probe).width;
-        c.font = '40px "' + name + '", monospace';
-        return Math.abs(c.measureText(probe).width - w0) > 0.5;
-      } catch (_) {
-        return false;
-      }
-    };
-    if (document.fonts && document.fonts.load && !hasLocalFont('汉仪中圆简')) {
-      document.fonts.load('16px SweiLyric', '字幕').catch(() => {});
+    // 字幕字体是自托管 woff2，开场先拉一遍，否则首句字幕会先画成系统字体
+    if (document.fonts && document.fonts.load) {
+      document.fonts.load('16px HanYiZYJ', '字幕').catch(() => {});
     }
 
     // 除了 iOS，一律不挂 <track>：原生菜单里的「字幕」项就是因为有轨道才出现的，
