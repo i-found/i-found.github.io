@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fMP4 HEVC 诊断</title>
+<style>
+  body{background:#111;color:#eee;font:13px/1.6 ui-monospace,Consolas,monospace;margin:0;padding:16px}
+  video{width:100%;max-width:960px;background:#000;display:block;margin-bottom:12px;min-height:240px}
+  #log{background:#000;border:1px solid #333;padding:10px;height:280px;overflow:auto;white-space:pre-wrap}
+  .k{color:#7fd1ff}.e{color:#ff7676}.g{color:#7dd87d}
+</style>
+</head>
+<body>
+<video id="v" controls playsinline></video>
+<div id="log"></div>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script>
+const box = document.getElementById('log');
+const log = (cls, ...a) => {
+  const line = a.join(' ');
+  const el = document.createElement('div');
+  el.className = cls || '';
+  el.textContent = line;
+  box.appendChild(el);
+  console.log(...a);
+};
+const v = document.getElementById('v');
+const src = new URLSearchParams(location.search).get('src')
+  || 'https://video.roci.qzz.io/r4/hls/fly-test/index.m3u8';
+
+log('k', 'src =', src);
+log('', 'hls.js 已加载 =', !!window.Hls, '  支持 MSE =', !!(window.Hls && Hls.isSupported()));
+log('', 'mp2t+hvc1 =', MediaSource.isTypeSupported('video/mp2t; codecs="hvc1.1.6.L120.90"'));
+log('', 'mp4+hvc1  =', MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"'));
+log('', 'mp4+hvc1.2 =', MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L120.90"'));
+
+if (window.Hls && Hls.isSupported()) {
+  const h = new Hls({ debug: false, enableWorker: true });
+  h.on(Hls.Events.MANIFEST_PARSED, (e, d) => {
+    log('g', 'MANIFEST_PARSED  levels=' + h.levels.length);
+    h.levels.forEach((l, i) => log('', '  level' + i + ' codec=' + l.videoCodec + ' audio=' + l.audioCodec
+      + ' ' + l.width + 'x' + l.height));
+    v.play().catch(err => log('e', 'play() 被拒绝:', err.name, err.message));
+  });
+  h.on(Hls.Events.LEVEL_LOADED, () => log('', 'LEVEL_LOADED'));
+  h.on(Hls.Events.FRAG_LOADED, (e, d) => log('', 'FRAG_LOADED sn=' + d.frag.sn + ' bytes=' + (d.payload ? d.payload.byteLength : 0)));
+  h.on(Hls.Events.BUFFER_APPENDED, () => log('g', 'BUFFER_APPENDED'));
+  h.on(Hls.Events.ERROR, (e, d) => {
+    log('e', 'ERROR type=' + d.type + ' details=' + d.details
+      + (d.fatal ? ' [FATAL]' : '')
+      + (d.reason ? ' reason=' + d.reason : '')
+      + (d.response ? ' http=' + d.response.code : ''));
+  });
+  h.loadSource(src);
+  h.attachMedia(v);
+  window.__h = h;
+} else {
+  log('e', 'hls.js 不可用，改用原生 video.src');
+  v.src = src;
+}
+v.addEventListener('error', () => {
+  const er = v.error;
+  log('e', 'video error code=' + (er && er.code) + ' msg=' + (er && er.message));
+});
+v.addEventListener('playing', () => log('g', 'playing'));
+</script>
+</body>
+</html>
