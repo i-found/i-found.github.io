@@ -164,6 +164,12 @@ video::cue{ background-color:transparent; }
   white-space:pre-line;
   opacity:0; transition:opacity .16s ease;
   z-index:4;
+  /* 全屏时 video 会被提升为独立硬件合成层，字幕层必须同样提升，
+     否则会被压在视频下面：表现为字幕时有时无，只有鼠标移动触发重绘时才短暂出现 */
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+  will-change: opacity;
 }
 .cue-layer.show{opacity:1;}
 /* 全屏走 stage，字幕层才不会被裁掉 */
