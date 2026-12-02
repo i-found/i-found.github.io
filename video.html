@@ -65,29 +65,24 @@ html.is-list #playerView{display:none;}
 /* 播放器 */
 .stage{
   position:relative;
-  width:100%; aspect-ratio:16/9;
-  display:flex; align-items:center; justify-content:center;
   border-radius:16px;
   overflow:hidden;
   background:#000;
   box-shadow:0 24px 60px -24px rgba(0,0,0,.9), 0 0 0 1px var(--line);
 }
 .stage video{
-  display:block;
-  /* 关键：video 只占「画面实际大小」，上下黑边交给 .stage 背景提供。
-     这样字幕层放在下方黑边里时，与 video 元素完全不重叠，
-     无论 GPU 怎么提升 video 的硬件层都不会遮住字幕。 */
-  width:auto; height:auto;
-  max-width:100%; max-height:100%;
-  object-fit:contain;
+  display:block;width:100%;height:auto;
+  aspect-ratio:16/9;
+  object-fit:contain;        /* 片源比 16:9 略高时留极窄黑边，不拉伸画面 */
   background:#000;
   outline:none;
+  /* 关键：强制 video 退出硬件覆盖层（overlay plane），改走普通合成层。 */
   transform: translateZ(0);
 }
 /* 未配置直链时的占位 */
 .empty{
   display:none;
-  width:100%; height:100%;
+  aspect-ratio:16/9;
   align-items:center;justify-content:center;
   flex-direction:column;gap:10px;text-align:center;
   padding:24px;
@@ -106,7 +101,7 @@ html.is-list #playerView{display:none;}
 .stage.embed-mode .empty{display:none;}
 .stage.embed-mode .embed{display:block;}
 /* 竖屏片源（手机直拍那种），按 9:16 收窄，避免两边拖着一整块大黑底 */
-.stage.embed-mode.portrait{display:flex;justify-content:center;background:#000;width:fit-content;margin:0 auto;aspect-ratio:auto;}
+.stage.embed-mode.portrait{display:flex;justify-content:center;background:#000;width:fit-content;margin:0 auto;}
 .stage.embed-mode.portrait .embed{width:auto;height:min(78vh,860px);max-width:100%;aspect-ratio:9/16;}
 .empty b{color:var(--fg);font-weight:400;font-size:16px;}
 .empty code{
@@ -199,7 +194,7 @@ video::cue{
   display:flex; align-items:center; justify-content:center;
 }
 .stage:fullscreen video{
-  width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain;
+  width:100%; height:100%; aspect-ratio:auto; object-fit:contain;
 }
 /* 原生控件里的全屏按钮会和字幕层打架，藏掉，统一用下方的「全屏」按钮 */
 video::-webkit-media-controls-fullscreen-button{ display:none !important; }
@@ -557,11 +552,12 @@ if (IS_LIST) {
     video.appendChild(tr);
     if (tr.track) tr.track.mode = 'hidden';
 
-    // 原生 track 只作为 iOS 系统播放器的兜底，Web 端一律不启用：
-    // ::cue 不支持自托管字体的完整样式，启用后字体会退化成系统默认
+    // 双轨：普通状态用自绘层（位置、字距可控）；
+    // 全屏切到原生 <track>——由浏览器直接画进视频帧里，跟 GPU 覆盖层无关，全屏必然可见。
     const syncSubMode = () => {
-      if (tr.track) tr.track.mode = 'hidden';
-      cueLayer.style.display = '';      // 自绘层始终显示，不随全屏或控制条变化
+      const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (tr.track) tr.track.mode = (fs && cueOn) ? 'showing' : 'hidden';
+      cueLayer.style.display = fs ? 'none' : '';
     };
     syncSubMode();
 
@@ -623,19 +619,19 @@ if (IS_LIST) {
     video.addEventListener('timeupdate', paint);
     video.addEventListener('seeked', paint);
 
-    // 字幕定位：video 现在只占画面实际大小，下方黑边 = (容器高 - 画面高)/2。
-    // 字幕就落在这段真实空白区里（与 video 元素零重叠），垂直居中于黑边内。
+    // 字幕定位：普通状态用自绘层，bottom 贴「画面」底部（不是 stage 底部）。
+    // 全屏已切到原生 <track>（浏览器渲染），这里只负责普通状态。
     const placeCue = () => {
-      const sh = stage.clientHeight, vh = video.clientHeight;
-      if (!sh || !vh || !video.videoWidth || !video.videoHeight) return;
-      const bar = (sh - vh) / 2;                 // 下方黑边高度
-      const cueH = cueLayer.offsetHeight || 40;  // 单行约 40px，多行按实际
-      // 黑边够放一行 → 字幕垂直居中于黑边内；黑边太窄(<30px，近 16:9 满屏片) → 贴画面底边往上一点
-      cueLayer.style.bottom = Math.round(bar >= 30 ? Math.max((bar - cueH) / 2, 6) : 8) + 'px';
+      const vw = video.clientWidth, vh = video.clientHeight;
+      if (!vw || !vh || !video.videoWidth || !video.videoHeight) return;
+      const ar = video.videoWidth / video.videoHeight;
+      const contentH = Math.min(vh, vw / ar);   // 画面实际高度
+      const bar = (vh - contentH) / 2;          // 上下黑边高度
+      cueLayer.style.bottom = Math.round(bar + contentH * 0.055) + 'px';
     };
     video.addEventListener('loadedmetadata', placeCue);
     window.addEventListener('resize', placeCue);
-    ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, placeCue));
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => { placeCue(); syncSubMode(); }));
     if (window.ResizeObserver) new ResizeObserver(placeCue).observe(video);
     placeCue();
     // timeupdate 只有 4Hz，而且视频缓冲卡顿时会停；用 rAF 补一层，保证字幕始终跟得上
