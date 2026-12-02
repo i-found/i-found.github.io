@@ -552,12 +552,11 @@ if (IS_LIST) {
     video.appendChild(tr);
     if (tr.track) tr.track.mode = 'hidden';
 
-    // 双轨：普通状态用自绘层（位置、字距可控）；
-    // 全屏切到原生 <track>——由浏览器直接画进视频帧里，跟 GPU 覆盖层无关，全屏必然可见。
+    // 字幕始终用自绘层：位置、字号、字距、字体（汉仪中圆简）完全可控。
+    // 原生 <track> 仅作为 iOS 系统播放器的兜底，Web 端一律关闭。
     const syncSubMode = () => {
-      const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      if (tr.track) tr.track.mode = (fs && cueOn) ? 'showing' : 'hidden';
-      cueLayer.style.display = fs ? 'none' : '';
+      if (tr.track) tr.track.mode = 'hidden';
+      cueLayer.style.display = '';
     };
     syncSubMode();
 
@@ -597,10 +596,7 @@ if (IS_LIST) {
       for (let i = Math.max(0, k - 4); i <= k; i++) {
         if (cues[i].s <= t && t < cues[i].e) s += (s ? '\n' : '') + cues[i].text;
       }
-      if (cueLayer.textContent !== s) {   // 文本变化时重算居中，多行/单行高度不同
-        cueLayer.textContent = s;
-        placeCue();
-      }
+      cueLayer.textContent = s;
     };
 
     const getSub = (u) => fetch(u, { mode: 'cors' })
@@ -619,8 +615,8 @@ if (IS_LIST) {
     video.addEventListener('timeupdate', paint);
     video.addEventListener('seeked', paint);
 
-    // 字幕定位：普通状态用自绘层，bottom 贴「画面」底部（不是 stage 底部）。
-    // 全屏已切到原生 <track>（浏览器渲染），这里只负责普通状态。
+    // 字幕定位：bottom 贴「画面」底部（不是 stage 底部）。
+    // 宽银幕片源在 16:9 屏上会留上下黑边，按画面实际显示区算，避免字幕掉到黑边外。
     const placeCue = () => {
       const vw = video.clientWidth, vh = video.clientHeight;
       if (!vw || !vh || !video.videoWidth || !video.videoHeight) return;
