@@ -3,67 +3,77 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>fMP4 HEVC 诊断</title>
+<title>HLS 时长诊断</title>
 <style>
-  body{background:#111;color:#eee;font:13px/1.6 ui-monospace,Consolas,monospace;margin:0;padding:16px}
-  video{width:100%;max-width:960px;background:#000;display:block;margin-bottom:12px;min-height:240px}
-  #log{background:#000;border:1px solid #333;padding:10px;height:280px;overflow:auto;white-space:pre-wrap}
-  .k{color:#7fd1ff}.e{color:#ff7676}.g{color:#7dd87d}
+  body{background:#111;color:#eee;font:13px/1.7 ui-monospace,Consolas,monospace;margin:0;padding:14px}
+  video{width:100%;max-width:920px;background:#000;display:block;margin-bottom:12px;min-height:200px}
+  #log{background:#000;border:1px solid #333;padding:10px;height:300px;overflow:auto;white-space:pre-wrap}
+  .k{color:#7fd1ff}.e{color:#ff7676}.g{color:#7dd87d}.y{color:#ffd479}
 </style>
 </head>
 <body>
 <video id="v" controls playsinline></video>
 <div id="log"></div>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
 <script>
 const box = document.getElementById('log');
 const log = (cls, ...a) => {
-  const line = a.join(' ');
   const el = document.createElement('div');
   el.className = cls || '';
-  el.textContent = line;
+  el.textContent = a.join(' ');
   box.appendChild(el);
-  console.log(...a);
 };
 const v = document.getElementById('v');
-const src = new URLSearchParams(location.search).get('src')
-  || 'https://video.roci.qzz.io/r4/hls/fly-test/index.m3u8';
+const q = new URLSearchParams(location.search);
+const src = q.get('src') || 'https://video.roci.qzz.io/r4/hls/love-letter-fmp4/index.m3u8';
 
 log('k', 'src =', src);
-log('', 'hls.js 已加载 =', !!window.Hls, '  支持 MSE =', !!(window.Hls && Hls.isSupported()));
-log('', 'mp2t+hvc1 =', MediaSource.isTypeSupported('video/mp2t; codecs="hvc1.1.6.L120.90"'));
-log('', 'mp4+hvc1  =', MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"'));
-log('', 'mp4+hvc1.2 =', MediaSource.isTypeSupported('video/mp4; codecs="hvc1.2.4.L120.90"'));
+log('', 'hls.js 版本 =', window.Hls && Hls.version);
+
+const fmt = (s) => {
+  if (!isFinite(s)) return String(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = Math.floor(s % 60);
+  return h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0') + ' (' + s.toFixed(1) + 's)';
+};
 
 if (window.Hls && Hls.isSupported()) {
-  const h = new Hls({ debug: false, enableWorker: true });
-  h.on(Hls.Events.MANIFEST_PARSED, (e, d) => {
+  const h = new Hls({ debug: false });
+  h.on(Hls.Events.MANIFEST_PARSED, () => {
+    const d = h.levels[0] && h.levels[0].details;
     log('g', 'MANIFEST_PARSED  levels=' + h.levels.length);
-    h.levels.forEach((l, i) => log('', '  level' + i + ' codec=' + l.videoCodec + ' audio=' + l.audioCodec
-      + ' ' + l.width + 'x' + l.height));
-    v.play().catch(err => log('e', 'play() 被拒绝:', err.name, err.message));
+    if (d) {
+      log('y', 'hls 认为的总时长 totalduration = ' + fmt(d.totalduration));
+      log('', '  fragments 数量 = ' + d.fragments.length);
+      let ext = 0;
+      d.fragments.forEach((f) => { ext += f.duration; });
+      log('', '  分片 duration 累加 = ' + fmt(ext));
+    }
+    log('', '  video.duration（此刻）= ' + fmt(document.getElementById('v').duration));
+    v.play().catch(() => {});
   });
-  h.on(Hls.Events.LEVEL_LOADED, () => log('', 'LEVEL_LOADED'));
-  h.on(Hls.Events.FRAG_LOADED, (e, d) => log('', 'FRAG_LOADED sn=' + d.frag.sn + ' bytes=' + (d.payload ? d.payload.byteLength : 0)));
-  h.on(Hls.Events.BUFFER_APPENDED, () => log('g', 'BUFFER_APPENDED'));
+  h.on(Hls.Events.LEVEL_LOADED, (e, data) => {
+    if (data.details) log('', 'LEVEL_LOADED totalduration = ' + fmt(data.details.totalduration));
+  });
   h.on(Hls.Events.ERROR, (e, d) => {
-    log('e', 'ERROR type=' + d.type + ' details=' + d.details
-      + (d.fatal ? ' [FATAL]' : '')
-      + (d.reason ? ' reason=' + d.reason : '')
-      + (d.response ? ' http=' + d.response.code : ''));
+    log('e', 'ERROR ' + d.type + ' ' + d.details + (d.fatal ? ' [FATAL]' : ''));
   });
   h.loadSource(src);
   h.attachMedia(v);
   window.__h = h;
 } else {
-  log('e', 'hls.js 不可用，改用原生 video.src');
   v.src = src;
 }
-v.addEventListener('error', () => {
-  const er = v.error;
-  log('e', 'video error code=' + (er && er.code) + ' msg=' + (er && er.message));
-});
-v.addEventListener('playing', () => log('g', 'playing'));
+
+setInterval(() => {
+  const el = document.getElementById('dur');
+  const txt = 'video.duration = ' + fmt(v.duration) + '   currentTime = ' + fmt(v.currentTime);
+  if (el) el.textContent = txt;
+  else {
+    const d = document.createElement('div');
+    d.id = 'dur'; d.className = 'y'; d.textContent = txt;
+    box.appendChild(d);
+  }
+}, 1000);
 </script>
 </body>
 </html>
