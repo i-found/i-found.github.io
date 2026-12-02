@@ -626,8 +626,9 @@ if (IS_LIST) {
       const ar = video.videoWidth / video.videoHeight;
       const contentH = Math.min(vh, vw / ar);   // 画面实际高度
       const bar = (vh - contentH) / 2;          // 上下各一条黑边的高度
-      // 字幕优先落在下方黑边里（不压画面）；黑边太窄放不下一行时才退回画面内贴底
-      cueLayer.style.bottom = Math.round(bar >= 26 ? bar * 0.5 : contentH * 0.03) + 'px';
+      // 贴在画面内底部：这一位置在你机器上确认可见；
+      // 放进下方黑边（video 元素内部的黑边）会被硬件覆盖层挡住，表现就是「全都没字幕」
+      cueLayer.style.bottom = Math.round(bar + contentH * 0.055) + 'px';
     };
     video.addEventListener('loadedmetadata', placeCue);
     window.addEventListener('resize', placeCue);
