@@ -616,6 +616,23 @@ if (IS_LIST) {
 
     video.addEventListener('timeupdate', paint);
     video.addEventListener('seeked', paint);
+
+    // 字幕定位：bottom 必须贴着「画面」底部，而不是 stage 底部。
+    // 宽银幕片源在 16:9 屏上会留很宽的上下黑边，若按 stage 高度算百分比，
+    // 字幕会掉到屏幕最底部、离画面很远（全屏时尤其明显）。
+    const placeCue = () => {
+      const vw = video.clientWidth, vh = video.clientHeight;
+      if (!vw || !vh || !video.videoWidth || !video.videoHeight) return;
+      const ar = video.videoWidth / video.videoHeight;
+      const contentH = Math.min(vh, vw / ar);   // 画面实际高度
+      const bar = (vh - contentH) / 2;          // 上下各一条黑边的高度
+      cueLayer.style.bottom = Math.round(bar + contentH * 0.055) + 'px';
+    };
+    video.addEventListener('loadedmetadata', placeCue);
+    window.addEventListener('resize', placeCue);
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, placeCue));
+    if (window.ResizeObserver) new ResizeObserver(placeCue).observe(video);
+    placeCue();
     // timeupdate 只有 4Hz，而且视频缓冲卡顿时会停；用 rAF 补一层，保证字幕始终跟得上
     (function tick() {
       if (!video.paused) paint();
