@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>字幕位置方案 B 验证</title>
+<style>
+  @font-face{
+    font-family:'HanYiZYJ';
+    src:url('./font/HanYiZhongYuanJian.woff2') format('woff2');
+    font-weight:400; font-display:block;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0e1116;color:#e8eaed;
+    font-family:-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:18px}
+  h1{font-size:16px;font-weight:600;margin:0 0 10px}
+  .note{font-size:13px;line-height:1.7;color:#9aa4b2;margin:0 0 14px}
+  .note b{color:#e8eaed}
+
+  /* 关键：stage 负责黑边，video 只占画面本身 */
+  .stage{
+    position:relative; width:100%; aspect-ratio:16/9;
+    background:#000; border-radius:12px; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .stage video{
+    display:block;
+    max-width:100%; max-height:100%;
+    width:auto; height:auto;
+    background:#000; outline:none;
+  }
+  .stage:fullscreen{ border-radius:0; width:100vw; height:100vh; aspect-ratio:auto; }
+
+  /* 字幕：定位在 stage 里，黑边由 stage 提供，所以它压在 video 之外 */
+  .cue-layer{
+    position:absolute; left:4%; right:4%;
+    bottom:2.2%;                     /* 落在下方黑边内 */
+    text-align:center; pointer-events:none;
+    color:#fff; opacity:0; transition:opacity .16s ease; z-index:4;
+    font-family:'HanYiZYJ','汉仪中圆简','PingFang SC','Microsoft YaHei',sans-serif;
+    font-size:clamp(15px,2.05vw,36px); line-height:1.5;
+    text-shadow:0 0 5px rgba(0,0,0,.92), 0 2px 12px rgba(0,0,0,.7);
+    -webkit-text-stroke:.7px rgba(0,0,0,.55); paint-order:stroke fill;
+  }
+  .cue-layer.show{opacity:1}
+
+  .bar{display:flex;gap:8px;margin-top:12px;align-items:center}
+  button{
+    background:#242a33;color:#dfe3e8;border:1px solid #333c47;border-radius:8px;
+    padding:7px 14px;font-size:13px;cursor:pointer;
+  }
+  button:hover{background:#2c333d}
+  .stat{margin-top:10px;font-size:12px;color:#7d8794;font-family:Consolas,monospace;white-space:pre-line}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>方案 B：让 video 只占画面大小，黑边交给容器</h1>
+  <p class="note">
+    这样下方的黑边是<b>容器自己的空间</b>，字幕放在里面就不会被 video 的硬件覆盖层挡住。
+    请点「全屏」看效果，重点看：<b>字幕是否在画面下方黑边内</b>、<b>控制条是否正常</b>、<b>画面有没有被拉伸</b>。
+  </p>
+
+  <div class="stage" id="stage">
+    <video id="v" controls playsinline crossorigin="anonymous"></video>
+    <div class="cue-layer" id="cue"></div>
+  </div>
+
+  <div class="bar">
+    <button id="fs">全屏</button>
+    <button id="jump">跳到 1:04:00</button>
+    <button id="toggle">字幕开关</button>
+  </div>
+  <div class="stat" id="stat"></div>
+</div>
+
+<script src="./hls.min.js"></script>
+<script>
+const SRC = 'https://video.roci.qzz.io/r4/hls/love-letter-hq/index.m3u8';
+const VTT = './subs/Love.Letter.1995.vtt';
+
+const video = document.getElementById('v');
+const cue = document.getElementById('cue');
+const stage = document.getElementById('stage');
+const stat = document.getElementById('stat');
+
+let cues = [], on = true, hls = null;
+
+document.fonts && document.fonts.load('16px HanYiZYJ', '字幕').catch(() => {});
+
+fetch(VTT).then(r => r.text()).then(t => {
+  const toSec = (s) => {
+    const p = s.trim().replace(',', '.').split(':').map(Number);
+    return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+  };
+  t.split(/\r?\n\r?\n/).forEach(b => {
+    const m = b.match(/(\d{1,2}:\d{2}:\d{2}[.,]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[.,]\d{1,3})/);
+    if (!m) return;
+    const txt = b.split(/\r?\n/).filter(l => l.trim() && !/-->/.test(l) && !/^\d+$/.test(l.trim()))
+      .join(' ').trim();
+    if (txt) cues.push({ a: toSec(m[1]), b: toSec(m[2]), t: txt });
+  });
+  cues.sort((x, y) => x.a - y.a);
+  console.log('cues', cues.length);
+}).catch(e => console.error('vtt load fail', e));
+
+function paint() {
+  if (!on || !cues.length) { cue.textContent = ''; cue.classList.remove('show'); return; }
+  const t = video.currentTime;
+  let lo = 0, hi = cues.length - 1, hit = null;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, c = cues[mid];
+    if (t < c.a) hi = mid - 1;
+    else if (t > c.b) lo = mid + 1;
+    else { hit = c; break; }
+  }
+  const s = hit ? hit.t : '';
+  cue.textContent = s;
+  cue.classList.toggle('show', !!s);
+}
+
+video.addEventListener('timeupdate', paint);
+video.addEventListener('seeked', paint);
+(function tick(){ if (!video.paused) paint(); requestAnimationFrame(tick); })();
+
+if (window.Hls && Hls.isSupported()) {
+  hls = new Hls({ enableWorker: true });
+  hls.loadSource(SRC);
+  hls.attachMedia(video);
+} else {
+  video.src = SRC;
+}
+
+document.getElementById('fs').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else stage.requestFullscreen();
+};
+document.getElementById('jump').onclick = () => { video.currentTime = 3841; video.play().catch(()=>{}); };
+document.getElementById('toggle').onclick = () => { on = !on; paint(); };
+
+setInterval(() => {
+  const vw = video.clientWidth, vh = video.clientHeight;
+  const r = video.getBoundingClientRect();
+  const sr = stage.getBoundingClientRect();
+  const ar = video.videoWidth / video.videoHeight;
+  const contentH = Math.min(vh, vw / ar);
+  const bar = (vh - contentH) / 2;
+  const cr = cue.getBoundingClientRect();
+  stat.textContent =
+    `video 元素 ${Math.round(vw)}x${Math.round(vh)}   画面高 ${Math.round(contentH)}   video 内黑边 ${Math.round(bar)}px\n` +
+    `stage 高 ${Math.round(sr.height)}   字幕 y=${Math.round(cr.y)} h=${Math.round(cr.height)}   画面底部 y=${Math.round(r.y + bar + contentH)}\n` +
+    `字幕在画面下方：${cr.y >= r.y + bar + contentH ? '是' : '否'}   全屏：${document.fullscreenElement ? '是' : '否'}`;
+}, 400);
+</script>
+</body>
+</html>
