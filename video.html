@@ -626,7 +626,8 @@ if (IS_LIST) {
       const ar = video.videoWidth / video.videoHeight;
       const contentH = Math.min(vh, vw / ar);   // 画面实际高度
       const bar = (vh - contentH) / 2;          // 上下各一条黑边的高度
-      cueLayer.style.bottom = Math.round(bar + contentH * 0.055) + 'px';
+      // 字幕优先落在下方黑边里（不压画面）；黑边太窄放不下一行时才退回画面内贴底
+      cueLayer.style.bottom = Math.round(bar >= 26 ? bar * 0.5 : contentH * 0.03) + 'px';
     };
     video.addEventListener('loadedmetadata', placeCue);
     window.addEventListener('resize', placeCue);
