@@ -382,6 +382,54 @@ ffmpeg -v error -ss 3000 -t 20 -i index.m3u8 -f null -   # 空输出=正常
 
 上传用 `/_up/` 前缀（nginx 反代到 9001 的内部 PUT 服务）。
 
+### 10.1 nodaroo 存储（2026-12 起，新片优先走这里）
+
+50G、无流量限制的 Pterodactyl Nginx 容器，没有 instabox 的 `maxRunMinutes` 冷却，长期播放更稳。新片默认放这里，instabox 只做备用。
+
+| 项 | 值 |
+|---|---|
+| SFTP | `nl1.nodaroo.fun:2022` |
+| 用户名 | `free_1501589006574686310.c256893f`（后缀 = 服务器短 ID，**重建服务器后会变**） |
+| 私钥 | `D:\_hls\.ssh\nodaroo_ed25519`（公钥挂在面板账号级，跨服务器通用，删服务器不失效） |
+| 网站根 | `/webroot` |
+| 片源目录 | `/webroot/hls/<slug>/` |
+| 字幕 | `/webroot/<字幕名>.vtt` |
+| 公网地址 | `http://nl1.nodaroo.fun:25770`（明文 HTTP，由 Worker 出 HTTPS） |
+| Worker 前缀 | `/n1/` → `http://nl1.nodaroo.fun:25770`（已配好，**加新片不用改路由**） |
+
+上传（3 路并行，脚本 `D:\_hls\upload_nl1.ps1`）：
+
+```powershell
+# 1) 先建目录（sftp 不自动建）
+@('mkdir /webroot/hls','mkdir /webroot/hls/<slug>','exit') |
+  Set-Content D:\_hls\.ssh\mk.txt -Encoding ASCII
+sftp -i D:\_hls\.ssh\nodaroo_ed25519 -P 2022 -b D:\_hls\.ssh\mk.txt 用户名@nl1.nodaroo.fun
+
+# 2) 3 路并行
+0..2 | % { Start-Process powershell -ArgumentList '-NoProfile','-File','D:\_hls\upload_nl1.ps1','-Shard',"$_",'-Total','3' -WindowStyle Hidden }
+```
+
+前端两行：
+
+```js
+src: 'https://video.roci.qzz.io/n1/hls/<slug>/index.m3u8?v=1',
+subFallback: 'https://video.roci.qzz.io/n1/<字幕名>.vtt',
+```
+
+校验（经 Worker）：
+
+```bash
+curl -H 'Referer: https://meimei.qzz.io/video' -o /dev/null -w '%{http_code}\n' \
+  https://video.roci.qzz.io/n1/hls/<slug>/index.m3u8     # 期望 200
+```
+
+注意事项：
+
+- 容器 `Offline` 时 nginx 不服务，需在面板点 **Start**；开机状态下可长期运行（除非故障）
+- 50G 约可放 35 部 1080p（每部 1.3–1.5G）
+- **Worker 实测能直连 `:25770`**，不要因"非标端口"误判去绕 Cloudflare Tunnel
+- 上传播放路径与 instabox 的唯一区别就是前缀 `/n1/` + 目标目录 `/webroot/hls/`，切片参数、编码判定、校验规则完全不变
+
 ---
 
 ## 11. Worker 路由表（新增片源要改这里）
@@ -393,6 +441,7 @@ var ORIGINS = [
   { prefix: "/r4/hls/love-letter-fmp4/", base: "https://8081-agrcu.../hls/love-letter-fmp4" },
   { prefix: "/r4/hls/love-letter-h264/", base: "https://8081-agrcu.../hls/love-letter-h264" },
   { prefix: "/r4/hls/the-myth/",          base: "https://8081-agrcu.../hls/the-myth" },
+  { prefix: "/n1/",                       base: "http://nl1.nodaroo.fun:25770" },   // nodaroo 存储（新片优先）
   { prefix: "/r5/",                       base: "https://8081-agraf.../hls" },
   { prefix: "/r4/",                       base: "https://8081-agraf..." },
   ...
