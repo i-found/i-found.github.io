@@ -293,7 +293,6 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
     <button class="btn" id="sub" aria-pressed="true" style="display:none">字幕</button>
     <button class="btn" id="reset">Restart</button>
     <button class="btn" id="fs" aria-pressed="false">全屏</button>
-    <span id="ver" style="margin-left:auto;font-size:12px;opacity:.45;letter-spacing:.02em"></span>
   </div>
 
 </div>
@@ -424,9 +423,6 @@ if (IS_LIST) {
 }
 
 /* 快捷键提示：每次打开页面都显示 5 秒，不记录访问状态 */
-const verEl = document.getElementById('ver');
-if (verEl) verEl.textContent = '页面版本 ' + new Date(document.lastModified).toLocaleString('zh-CN', { hour12: false });
-
 const tipEl = document.getElementById('tip');
 if (!IS_LIST) {
   tipEl.classList.add('show');
