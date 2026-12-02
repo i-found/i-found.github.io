@@ -6,8 +6,16 @@
 
 ## 0. 一句话原则
 
-**能不转码就不转码。**
-转码只用于"目标浏览器确实解不了"的情况；能靠换封装（remux）解决的，一律 remux，因为 remux 是**零损失**且只要几十秒。
+**源是 H.264 就不转码；源不是 H.264（含 H.265/HEVC）就一律转 H.264。**
+
+> **2026-12-02 规则变更**：此前记载的"HEVC 优先 remux 成 fMP4 达到无损"这条**已作废**，不要再采用。
+>
+> 原因是播放端有两个硬限制，remux 无损方案无法绕过：
+>
+> 1. Chrome 对 HEVC 走 Windows Media Foundation 的**硬件 overlay plane**，该层由 GPU 直接输出到屏幕，CSS 的 `z-index` / `transform` / `position:fixed` 全都无法作用于它。结果是自绘字幕 DOM 被压在视频下面，全屏时字幕不可见、只在鼠标移动导致控制条重绘时闪现。
+> 2. 想绕开就只能用 `<video>` 自己的原生字幕轨道（`<track>` + `::cue`），但 Chrome 的 `::cue` **不支持 `@font-face` 自托管字体**，字体必然退化为系统字体，样式无法接受。
+>
+> 只有 H.264 走常规合成路径，DOM 覆盖层才能稳定叠在画面之上。因此：**凡是非 H.264（H.265/HEVC、AV1、VP9、MPEG-2、VC-1 等），无论容器是 mp4 还是 ts，一律转码为 H.264。**
 
 ---
 
@@ -48,46 +56,38 @@ ffprobe -v error -select_streams a:0 \
 | 源编码 | 说明 | 处理方式 | 画质 |
 |---|---|---|---|
 | **h264 (avc1)** | 浏览器全支持，ts/mp4 都行 | **不转码**，直接切 ts 或保持原分片 | 无损 |
-| **hevc (h265) 8bit** | 视客户端而定 | 优先 **remux 成 fMP4** | 无损 |
-| **hevc (h265) 10bit** | Chrome 只认 mp4 容器 | **remux 成 fMP4**，需先用第 3 节验证 | 无损 |
-| **av1 / vp9** | 现代浏览器支持 | 不转码，remux 成 fMP4 | 无损 |
+| **hevc (h265) 8bit** | 字幕 DOM 无法叠加（overlay plane） | **必须转 H.264** | 有损失，crf18 近乎无感 |
+| **hevc (h265) 10bit** | 同上，且 10bit 转 8bit | **必须转 H.264** + `-pix_fmt yuv420p` | 有损失 |
+| **av1 / vp9** | 浏览器支持但同样不保证 DOM 叠加 | **统一转 H.264** | 有损失 |
 | **mpeg2video / vc1 / wmv** | 浏览器不支持 | **必须转 H.264** | 有损失 |
 | **vc1 / rmvb / 老片** | 必须转 | 转 H.264 | 有损失 |
 | 音频 **ac3 / dts / eac3** | 浏览器不支持 | 单独转 AAC，画面可 copy | 画面无损 |
 
-**判断口诀：**
+**判断口诀（2026-12-02 起）：**
 
-- 源是 **H.264** → 一路绿灯，不用碰编码
-- 源是 **HEVC** → 先去测浏览器能力（第 3 节），能过就 remux，过不了才转码
-- 源是**其他编码** → 只能转码，按第 6 节参数保画质
-
----
-
-## 3. 第二步：如果源是 HEVC，先测客户端能不能播
-
-在**目标浏览器**的控制台执行这两行（不是服务器上，是你自己电脑上）：
-
-```js
-MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')
-MediaSource.isTypeSupported('video/mp2t; codecs="hvc1.1.6.L120.90"')
-```
-
-三种结果对应三条路：
-
-| 结果 | 含义 | 走哪条 |
-|---|---|---|
-| mp4 = **true** | 能解 mp4 容器里的 HEVC | ✅ **remux 成 fMP4**（推荐，第 4 节） |
-| mp2t = **true** | 能解 ts 容器里的 HEVC | ✅ 什么都不用做，直接传原 ts |
-| 两个都 **false** | 解不了 HEVC | ❌ 只能转码 H.264（第 6 节） |
-
-> 实测数据（Windows + Chrome 142 + MX450）：`mp4=true`、`mp2t=false`。
-> 也就是说 **HEVC 必须封成 fMP4，ts 容器里的 HEVC 一定播不了。**
-
-这一步只要 10 秒，却决定了后面是 40 秒完成还是 3 小时完成。**先测，再动手。**
+- 源是 **H.264** → 一路绿灯，不用碰编码，直接切 ts
+- 源是 **非 H.264（H.265/HEVC、AV1、VP9…）** → **一律转 H.264**，用 crf18 + veryfast，见第 6 节
+- 不要再走"HEVC remux 成 fMP4"那条路 —— 画质是无损了，但全屏字幕必然失效，见第 0 节的规则变更说明
 
 ---
 
-## 4. HEVC → fMP4 无损 remux（首选方案）
+## 3. 第二步：HEVC 请直接转码，不要再做兼容性探测
+
+> **本节已作废（2026-12-02）。**
+>
+> 旧流程是「先测 `isTypeSupported`，能解 mp4 就 remux 成 fMP4」。这个探测结果**只能证明能解码，不能证明字幕能显示**：
+>
+> ```
+> MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')  → true   （能解码，但不代表 DOM 能叠加）
+> ```
+>
+> HEVC 解码走 Media Foundation 硬件 overlay plane，画面由 GPU 直接输出，自绘字幕 DOM 叠不上去；全屏时表现为字幕消失、只在鼠标移动时才闪现。而这个现象**无法用任何前端手段修复**。
+>
+> 因此：**判定为 HEVC 就直接进第 6 节转码**，不要浪费时间做探测，也不要再走第 4 节的 remux 路线（该节仅作历史记录保留）。
+
+---
+
+## 4. HEVC → fMP4 无损 remux（⚠️ 已废弃，仅作历史记录）
 
 ### 4.1 如果源是分片，先拼成一个文件
 
@@ -198,29 +198,34 @@ ffmpeg -y -i input.mp4 \
 ### 6.1 铁律
 
 > **crf 是画质的唯一开关。宁可等，也不要调高 crf。**
-> `ultrafast + crf32` 出来的东西肉眼可见糊，等于白做；`veryfast + crf20` 才接近原片。
+> `ultrafast + crf32` 出来的东西肉眼可见糊，等于白做；`veryfast + crf18` 才接近原片。
 
 ### 6.2 参数对照（1080p 实测）
 
 | 参数 | 码率 | 速度 | 评价 |
 |---|---|---|---|
-| `-preset ultrafast -crf 32` | ≈1.6 Mbps | 4× 实时 | ❌ 画质差，别用 |
+| `-preset ultrafast -crf 32` | ≈1.6 Mbps | 4× 实时 | ❌ 画质差，别用（2026-12-02 返工的就是这个） |
 | `-preset ultrafast -crf 20` | ≈6 Mbps | 4× 实时 | ⚠️ 速度快但体积大 |
-| `-preset veryfast -crf 20` | ≈4-5 Mbps | 1.4× 实时 | ✅ **推荐** |
-| `-preset medium -crf 20` | ≈4 Mbps | 0.6× 实时 | ✅ 最好，但慢 |
+| `-preset veryfast -crf 20` | ≈4-5 Mbps | 1.4× 实时 | ✅ 够用 |
+| `-preset veryfast -crf 18` | ≈6-8 Mbps | 1.3× 实时 | ✅ **默认选这个** |
+| `-preset medium -crf 18` | ≈6 Mbps | 0.6× 实时 | ✅ 最好，但慢一倍 |
 
-### 6.3 推荐命令（逐段转码，含今天踩过的关键参数）
+### 6.3 推荐命令（从整片 mp4 一次性转，不要逐段）
 
 ```bash
 ffmpeg -hide_banner -loglevel error -y \
-  -copyts -i seg_0000.ts \
-  -c:v libx264 -preset veryfast -crf 20 \
+  -i "原片.mp4" \
+  -c:v libx264 -preset veryfast -crf 18 \
+  -pix_fmt yuv420p \
+  -force_key_frames "expr:gte(t,n_forced*6)" -sc_threshold 0 \
   -c:a copy \
-  -muxpreload 0 -muxdelay 0 \
-  -f mpegts out_0000.ts
+  -f hls -hls_time 6 -hls_playlist_type vod \
+  -hls_segment_filename "seg_%04d.ts" index.m3u8
 ```
 
-**`-copyts` 是命门，不加就一定坏**（见第 7 节）。
+**关键点：从整片一次转，不要逐段转。** 逐段转会引入 PTS 断裂（必须 `-copyts` 兜底）和 EXTINF 失真（必须重建索引），从整片转则时间轴天然连续、EXTINF 天然准确，省掉整个第 7 节的麻烦。
+
+`-force_key_frames` 让关键帧严格每 6 秒一个，配合 `hls_time 6` 才能切出整齐等长的分片；不加则会按 x264 默认的关键帧间隔切，出现 3-12 秒不等的碎段。
 
 ### 6.4 硬件编码
 
@@ -414,9 +419,13 @@ var ORIGINS = [
 | 8 | 假设 GPU 编码可用 | 转码立刻失败 | NVENC/QSV 会话建不起来 | 先单段试跑 |
 | 9 | 索引文件最后传但没验证 | 线上 200 但实际 404 | 200 来自 CF 缓存 | 发布前直连源站核对 |
 | 10 | 改内容没换 URL | 播放器还是旧内容 | CF 缓存 immutable 一年 | 换目录名或加 `?v=N` |
+| 11 | HEVC 走 remux fMP4 求无损 | 全屏时字幕消失，动鼠标才闪一下 | Chrome 用 MF 硬件 overlay plane，DOM 叠不上去 | **非 H.264 一律转码**，别走 remux |
+| 12 | 想用原生 `<track>` 救字幕 | 字体变成系统黑体 | Chrome `::cue` 不支持 `@font-face` | 不要依赖 `::cue` 保字体 |
+| 13 | 用 `transform` / `z-index` 治字幕消失 | 对 H.264 有效，对 HEVC 无效 | overlay plane 不受 CSS 影响 | 从编码层面解决（转 H.264） |
+| 14 | 逐段转码 | 3 小时，且要手工重建索引 | 段数多、启动开销大 | 从整片 mp4 一次转 |
 
 ---
 
 ## 13. 一句话总结
 
-> **H.264 不动它；HEVC 先测再 remux 成 fMP4；非要转码就 `-copyts` + `crf20`；索引按真实时长重建；发布前先直连源站核对文件、再验证总时长和 seek；改内容必换 URL。**
+> **H.264 不动它；非 H.264（H.265/HEVC、AV1、VP9…）一律转码，命令照第 6.3 节从整片一次转，crf18 + veryfast；不要走 remux 求无损，那条路字幕会在全屏时消失；发布前先直连源站核对文件、再验证总时长和 seek；改内容必换 URL。**
