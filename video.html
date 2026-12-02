@@ -623,7 +623,7 @@ if (IS_LIST) {
       const ar = video.videoWidth / video.videoHeight;
       const contentH = Math.min(vh, vw / ar);   // 画面实际高度
       const bar = (vh - contentH) / 2;          // 上下黑边高度
-      cueLayer.style.bottom = Math.round(bar + contentH * 0.055) + 'px';
+      cueLayer.style.bottom = Math.round(bar + contentH * 0.055 - 20) + 'px';
     };
     video.addEventListener('loadedmetadata', placeCue);
     window.addEventListener('resize', placeCue);
