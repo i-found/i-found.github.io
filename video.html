@@ -76,6 +76,10 @@ html.is-list #playerView{display:none;}
   object-fit:contain;        /* 片源比 16:9 略高时留极窄黑边，不拉伸画面 */
   background:#000;
   outline:none;
+  /* 关键：强制 video 退出硬件覆盖层（overlay plane），改走普通合成层。
+     否则全屏时 video 会被提升为整屏硬件层，把上面绝对定位的字幕 DOM 盖住，
+     表现为字幕只在鼠标移动、控制条重绘时才闪现。 */
+  transform: translateZ(0);
 }
 /* 未配置直链时的占位 */
 .empty{
@@ -547,20 +551,12 @@ if (IS_LIST) {
     video.appendChild(tr);
     if (tr.track) tr.track.mode = 'hidden';
 
-    const isFullNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement || video.webkitDisplayingFullscreen);
+    // 原生 track 只作为 iOS 系统播放器的兜底，Web 端一律不启用：
+    // ::cue 不支持自托管字体的完整样式，启用后字体会退化成系统默认
     const syncSubMode = () => {
-      const full = isFullNow();
-      if (tr.track) tr.track.mode = (full && cueOn) ? 'showing' : 'hidden';
-      cueLayer.style.display = full ? 'none' : '';
+      if (tr.track) tr.track.mode = 'hidden';
+      cueLayer.style.display = '';      // 自绘层始终显示，不随全屏或控制条变化
     };
-    // 标准全屏事件 + Safari 那套 webkit 事件都监听，进/退全屏各同步一次
-    ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => {
-      document.addEventListener(ev, () => { syncSubMode(); setTimeout(syncSubMode, 150); });
-    });
-    ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) => {
-      video.addEventListener(ev, () => { syncSubMode(); setTimeout(syncSubMode, 150); });
-    });
-    if (tr.addEventListener) tr.addEventListener('load', syncSubMode);
     syncSubMode();
 
     const toSec = (v) => {
