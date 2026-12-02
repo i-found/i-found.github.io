@@ -151,7 +151,18 @@ html.is-list #playerView{display:none;}
   src:url('./font/SweiSpringSugarCJKtc-ExtraLight-full.woff2') format('woff2');
   font-weight:400; font-style:normal; font-display:block;
 }
-video::cue{ background-color:transparent; }
+/* 全屏时用原生字幕轨道渲染。::cue 支持字体、字号、颜色、背景、阴影，
+   但不支持 position 和 letter-spacing，所以位置由浏览器决定，
+   字体保持和自绘层一致（汉仪中圆简自托管）。 */
+video::cue{
+  background-color:transparent;
+  color:#fff;
+  font-family:'HanYiZYJ','汉仪中圆简','HYZhongYuanJ','SweiLyric','PingFang SC','Microsoft YaHei',sans-serif;
+  font-size:clamp(15px,2.05vw,36px);
+  font-weight:400;
+  line-height:1.5;
+  text-shadow:0 0 5px rgba(0,0,0,.92), 0 1px 2px rgba(0,0,0,.95), 0 2px 12px rgba(0,0,0,.7);
+}
 .cue-layer{
   position:absolute; left:6%; right:6%; bottom:7%;
   text-align:center; pointer-events:none;
@@ -527,29 +538,30 @@ if (IS_LIST) {
       document.fonts.load('16px HanYiZYJ', '字幕').catch(() => {});
     }
 
-    // 除了 iOS，一律不挂 <track>：原生菜单里的「字幕」项就是因为有轨道才出现的，
-    // 而我们自己画层，那一项点了也不会有反应，干脆让它不存在
-    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent)
-      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (isIOS) {
-      tr = document.createElement('track');
-      tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
-      tr.src = SUBTITLE;              // 不加 default，否则系统播放器会自己把字幕打开
-      video.appendChild(tr);
-      if (tr.track) tr.track.mode = 'hidden';
-      // 系统播放器只认 <track>，进全屏时按「字幕」开关同步，避免和自绘层重复出现
-      ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) => {
-        video.addEventListener(ev, () => {
-          const inFull = ev === 'webkitbeginfullscreen';
-          const apply = () => {
-            if (tr.track) tr.track.mode = (inFull && cueOn) ? 'showing' : 'hidden';
-            cueLayer.style.display = inFull ? 'none' : '';
-          };
-          apply();
-          setTimeout(apply, 150);   // 系统播放器会把轨道状态重置一次
-        });
-      });
-    }
+    // 双轨显示：普通状态用自绘层（位置、字距完全可控），
+    // 全屏状态切到原生 <track>（浏览器自己渲染，任何全屏方式都保证可见）。
+    // 原生 track 的字体可以用 ::cue 指定，但位置和字距改不了，所以只在全屏时启用。
+    tr = document.createElement('track');
+    tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
+    tr.src = SUBTITLE;              // 不加 default，否则系统播放器会自己把字幕打开
+    video.appendChild(tr);
+    if (tr.track) tr.track.mode = 'hidden';
+
+    const isFullNow = () => !!(document.fullscreenElement || document.webkitFullscreenElement || video.webkitDisplayingFullscreen);
+    const syncSubMode = () => {
+      const full = isFullNow();
+      if (tr.track) tr.track.mode = (full && cueOn) ? 'showing' : 'hidden';
+      cueLayer.style.display = full ? 'none' : '';
+    };
+    // 标准全屏事件 + Safari 那套 webkit 事件都监听，进/退全屏各同步一次
+    ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => {
+      document.addEventListener(ev, () => { syncSubMode(); setTimeout(syncSubMode, 150); });
+    });
+    ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) => {
+      video.addEventListener(ev, () => { syncSubMode(); setTimeout(syncSubMode, 150); });
+    });
+    if (tr.addEventListener) tr.addEventListener('load', syncSubMode);
+    syncSubMode();
 
     const toSec = (v) => {
       const p = v.trim().replace(',', '.').split(':').map(Number);
@@ -613,6 +625,7 @@ if (IS_LIST) {
       cueOn = !cueOn;
       cueLayer.classList.toggle('show', cueOn);
       paint();
+      syncSubMode();          // 全屏状态下同步原生轨道的开关
       subBtn.setAttribute('aria-pressed', String(cueOn));
     });
   }
