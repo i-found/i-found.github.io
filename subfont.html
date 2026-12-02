@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>原生字幕字体测试</title>
+<style>
+  @font-face{
+    font-family:'HanYiZYJ';
+    src:url('./font/HanYiZhongYuanJian.woff2') format('woff2');
+    font-weight:400; font-style:normal; font-display:block;
+  }
+  body{background:#000;color:#fff;margin:0;padding:0}
+  video{width:100vw;height:100vh;object-fit:contain;background:#000}
+  /* 方案 1：自托管字体 */
+  video::cue{
+    background-color:transparent;
+    color:#fff;
+    font-family:'HanYiZYJ';
+    font-size:32px;
+    text-shadow:0 0 5px rgba(0,0,0,.92), 0 2px 12px rgba(0,0,0,.7);
+  }
+</style>
+</head>
+<body>
+<video id="v" controls playsinline crossorigin="anonymous"></video>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
+<script>
+const SRC = 'https://video.roci.qzz.io/r4/hls/love-letter-fmp4/index.m3u8';
+const v = document.getElementById('v');
+const q = new URLSearchParams(location.search);
+const seek = parseFloat(q.get('t') || '3839');
+const mode = q.get('mode') || 'custom';   // custom | system
+
+// 先加载字体，避免字幕出现的瞬间字体还没就绪
+const fontReady = (document.fonts && document.fonts.load)
+  ? document.fonts.load('32px HanYiZYJ', '字幕').catch(() => {})
+  : Promise.resolve();
+
+const tr = document.createElement('track');
+tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
+tr.src = './subs/Love.Letter.1995.vtt';
+tr.default = true;
+v.appendChild(tr);
+
+if (mode === 'system') {
+  document.styleSheets[0].insertRule("video::cue{font-family:sans-serif !important;}", 0);
+}
+
+const h = new Hls({ debug: false });
+h.on(Hls.Events.MANIFEST_PARSED, () => {
+  v.currentTime = seek;
+  v.play().catch(() => {});
+});
+h.on(Hls.Events.ERROR, (e, d) => console.log('ERR', d.type, d.details));
+h.loadSource(SRC);
+h.attachMedia(v);
+
+fontReady.then(() => {
+  if (tr.track) tr.track.mode = 'showing';
+});
+setTimeout(() => { if (tr.track) tr.track.mode = 'showing'; }, 2000);
+</script>
+</body>
+</html>
