@@ -46,6 +46,18 @@
   }
   .cue-layer.show{opacity:1}
 
+  /* 探针A：画面左上角，黄色边框；探针B：字幕位置，红色边框 */
+  .probe{
+    position:absolute; left:10px; top:10px; z-index:99;
+    padding:4px 8px; font-size:13px; color:#000; background:#ffd54f;
+    border:2px solid #ff6f00; border-radius:4px;
+  }
+  .probe2{
+    position:absolute; left:10%; right:10%; bottom:2.2%; z-index:98;
+    text-align:center; font-size:13px; color:#fff; background:rgba(200,0,0,.85);
+    padding:4px 8px; border-radius:4px;
+  }
+
   .bar{display:flex;gap:8px;margin-top:12px;align-items:center}
   button{
     background:#242a33;color:#dfe3e8;border:1px solid #333c47;border-radius:8px;
@@ -66,6 +78,9 @@
   <div class="stage" id="stage">
     <video id="v" controls playsinline crossorigin="anonymous"></video>
     <div class="cue-layer" id="cue"></div>
+    <!-- 探针：常驻 DOM，用来判断全屏时 DOM 到底能不能显示 -->
+    <div class="probe" id="probe">探针A · 能看见我 = DOM 在全屏可见</div>
+    <div class="probe2" id="probe2">探针B · 我固定在字幕位置，与字幕数据无关</div>
   </div>
 
   <div class="bar">
@@ -132,6 +147,12 @@ if (window.Hls && Hls.isSupported()) {
 } else {
   video.src = SRC;
 }
+
+// 打开就跳到有台词的位置，省得你以为「没字幕」
+video.addEventListener('loadedmetadata', () => {
+  video.currentTime = 3841;
+  video.play().catch(() => {});
+}, { once: true });
 
 document.getElementById('fs').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen();
