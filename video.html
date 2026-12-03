@@ -234,14 +234,12 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 .categories .type a.active{background:var(--accent);border-color:var(--accent);color:#14181d;}
 .categories .type a:hover{background:var(--accent);border-color:var(--accent);color:#14181d;}
 
-.grid{
-  position:relative;
-  display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:stretch;
-  gap:20px;
-}
+/* isotope 容器：定位靠它，宽度靠卡片自身的百分比 */
+.grid{position:relative;}
 .movie-card{
   display:flex;flex-direction:column;
-  flex:0 1 calc((100% - 40px) / 3);
+  width:calc((100% - 60px) / 3);
+  margin:0 20px 20px 0;
   min-width:0;
   border-radius:14px;overflow:hidden;
   background:rgba(255,255,255,.03);
@@ -253,11 +251,8 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   border-color:rgba(232,192,125,.42);
   box-shadow:0 20px 46px -22px rgba(0,0,0,.95);
 }
-/* 分类切换动效：照 interest 页的 isotope（750ms linear，淡出淡入 + 位移）
-   .anim 必须全程留着，否则一去掉 is-entering 就同时丢了 transition，会瞬间跳变 */
-.movie-card.anim{transition:opacity .75s linear,transform .75s linear !important;}
-.movie-card.is-entering{opacity:0;transform:scale(.9);}
-.movie-card.is-leaving{opacity:0;transform:scale(.9);pointer-events:none;}
+/* 分类切换的动画全部交给 isotope，这里不再写 transform/opacity 过渡 */
+.movie-card.isotope-hidden{pointer-events:none;}
 .movie-poster{
   position:relative;aspect-ratio:16/9;overflow:hidden;flex:none;
   display:flex;align-items:center;justify-content:center;
@@ -284,7 +279,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 }
 
 @media (max-width:900px){
-  .movie-card{flex-basis:calc((100% - 20px) / 2);}
+  .movie-card{width:calc((100% - 40px) / 2);}
 }
 @media (max-width:640px){
   body{padding:12px 12px 16px;}
@@ -292,8 +287,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   .stage{border-radius:12px;}
   .tip{display:none !important;}
   .btn{padding:7px 12px;font-size:12.5px;}
-  .grid{gap:14px;}
-  .movie-card{flex-basis:100%;}
+  .movie-card{width:calc(100% - 20px);}
   .list-head{
     display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
     gap:10px;margin-bottom:16px;
@@ -314,9 +308,9 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
     </div>
     <div class="categories" id="catBar">
       <ol class="type">
-        <li><a href="#" data-cat="all">所有</a></li>
-        <li><a href="#" data-cat="movie" class="active">电影</a></li>
-        <li><a href="#" data-cat="short">短片</a></li>
+        <li><a href="#" data-filter="*">所有</a></li>
+        <li><a href="#" data-filter=".movie" class="active">电影</a></li>
+        <li><a href="#" data-filter=".short">短片</a></li>
       </ol>
     </div>
     <a class="back" href="./index.html" aria-label="返回首页" title="返回首页">
@@ -355,6 +349,8 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 
 </div>
 
+<script src="./js/jquery.1.11.1.js"></script>
+<script src="./js/jquery.isotope.js"></script>
 <script src="./hls.min.js?v=edef82bd"></script>
 <script>
 /* ============================================================
@@ -481,8 +477,6 @@ const playerView = document.getElementById('playerView');
 
 /* 片单卡片：一个文件里既当列表页又当播放页，?id= 决定看哪个 */
 /* 分类：所有 / 电影 / 短片，默认电影 */
-let listCat = 'movie';
-const ANIM_MS = 750;   // 与 interest 页 isotope 的 duration 一致
 
 function buildCard(m) {
   const a = document.createElement('a');
@@ -504,94 +498,38 @@ function buildCard(m) {
   return a;
 }
 
-/* animate=false 用于首屏；true 时照 isotope 的做法：
-   退场的原地淡出、保留的平滑位移（FLIP）、新增的淡入放大 */
-function renderList(animate) {
+/* 片单：全部卡片一次渲染完，筛选交给 isotope（与 interest 页同一套库、同一套写法） */
+function renderAll() {
   const grid = document.getElementById('movieGrid');
-  const next = MOVIES
-    .filter((m) => m.ready !== false)
-    .filter((m) => listCat === 'all' || (m.cat || 'movie') === listCat);
-
-  if (!animate) {
-    grid.innerHTML = '';
-    next.forEach((m) => grid.appendChild(buildCard(m)));
-    return;
-  }
-
-  const cur = new Map();
-  grid.querySelectorAll('.movie-card:not(.is-leaving)').forEach((el) => cur.set(el.dataset.id, el));
-
-  const box = grid.getBoundingClientRect();
-  const nextIds = new Set(next.map((m) => m.id));
-
-  /* 退场：先脱流并钉在原位，再淡出 */
-  cur.forEach((el, id) => {
-    if (nextIds.has(id)) return;
-    const r = el.getBoundingClientRect();
-    el.style.position = 'absolute';
-    el.style.left = (r.left - box.left) + 'px';
-    el.style.top = (r.top - box.top) + 'px';
-    el.style.width = r.width + 'px';
-    el.classList.add('anim');
-    void el.offsetHeight;            // 先让浏览器吃到 anim 的 transition，再加退场态
-    el.classList.add('is-leaving');
-    cur.delete(id);
-    setTimeout(() => el.remove(), ANIM_MS + 40);
-  });
-
-  /* 记录保留项的原位置，用于 FLIP */
-  const before = new Map();
-  cur.forEach((el, id) => before.set(id, el.getBoundingClientRect()));
-
-  /* 按新顺序摆放：能复用就复用，缺的新建 */
-  next.forEach((m) => {
-    const el = cur.get(m.id);
-    if (el) { grid.appendChild(el); return; }
+  grid.innerHTML = '';
+  MOVIES.filter((m) => m.ready !== false).forEach((m) => {
     const card = buildCard(m);
-    card.classList.add('anim', 'is-entering');
+    card.classList.add(m.cat || 'movie');    // isotope 的筛选类：movie / short
     grid.appendChild(card);
-  });
-
-  /* FLIP：从旧位置滑到新位置（先写初值并强制重排，否则浏览器会合并成一帧，动画不触发） */
-  next.forEach((m) => {
-    const el = cur.get(m.id);
-    if (!el) return;
-    const a = before.get(m.id);
-    const b = el.getBoundingClientRect();
-    const dx = a.left - b.left, dy = a.top - b.top;
-    if (!dx && !dy) return;
-    el.classList.add('anim', 'is-flipping');
-    el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-    void el.offsetHeight;
-    requestAnimationFrame(() => {
-      el.style.transform = '';
-      setTimeout(() => el.classList.remove('is-flipping', 'anim'), ANIM_MS + 40);
-    });
-  });
-
-  /* 新增项：先把起始态（透明 + 缩小）画出来，再下一帧去掉，触发淡入 */
-  void grid.offsetHeight;
-  requestAnimationFrame(() => {
-    grid.querySelectorAll('.is-entering').forEach((el) => el.classList.remove('is-entering'));
-    setTimeout(() => {
-      grid.querySelectorAll('.movie-card.anim:not(.is-leaving)').forEach((el) => {
-        if (!el.classList.contains('is-flipping')) el.classList.remove('anim');
-      });
-    }, ANIM_MS + 40);
   });
 }
 
-/* 分类按钮：点一下切换筛选（照 interest 页的 data-filter 逻辑） */
-const catBar = document.getElementById('catBar');
-if (catBar) {
-  catBar.addEventListener('click', (e) => {
-    const a = e.target.closest('a[data-cat]');
-    if (!a) return;
+/* 完全照 interest 页 js/main.js */
+function initFilter() {
+  const gridEl = document.getElementById('movieGrid');
+  if (!window.jQuery || !jQuery.fn.isotope) return;
+
+  const $grid = jQuery(gridEl);
+  const anim = { duration: 750, easing: 'linear', queue: false };
+
+  $grid.isotope({
+    itemSelector: '.movie-card',
+    layoutMode: 'fitRows',
+    filter: '.movie',
+    animationOptions: anim
+  });
+
+  jQuery('#catBar a').on('click', function (e) {
     e.preventDefault();
-    if (a.classList.contains('active')) return;
-    listCat = a.dataset.cat;
-    catBar.querySelectorAll('a').forEach((x) => x.classList.toggle('active', x === a));
-    renderList(true);
+    jQuery('#catBar .active').removeClass('active');
+    jQuery(this).addClass('active');
+    $grid.isotope({ filter: this.getAttribute('data-filter'), animationOptions: anim });
+    return false;
   });
 }
 
@@ -599,7 +537,8 @@ if (IS_LIST) {
   playerView.hidden = true;
   listView.hidden = false;
   document.title = '片单 | i-found';
-  renderList(false);
+  renderAll();
+  initFilter();
 } else {
   listView.hidden = true;
   playerView.hidden = false;
