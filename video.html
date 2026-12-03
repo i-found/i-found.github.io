@@ -210,6 +210,25 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 .list-head p{margin:0;color:var(--dim);font-size:13px;}
 .list-head .back{width:32px;height:32px;}
 
+/* 分类切换：照 interest 页的胶囊按钮，居中摆在片单上方 */
+.categories{text-align:center;margin:0 0 20px;}
+.categories .type{
+  list-style:none;margin:0;padding:0;
+  display:flex;flex-wrap:wrap;justify-content:center;gap:20px;
+}
+.categories .type a{
+  display:inline-block;
+  border:1px solid rgba(255,255,255,.28);
+  border-radius:5px;
+  color:var(--dim);
+  padding:8px 20px;
+  background-color:transparent;
+  font-size:13.5px;
+  transition:all .3s linear;
+}
+.categories .type a.active{background:var(--accent);border-color:var(--accent);color:#14181d;}
+.categories .type a:hover{background:var(--accent);border-color:var(--accent);color:#14181d;}
+
 .grid{
   display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:stretch;
   gap:20px;
@@ -280,6 +299,13 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
     <a class="back" href="./index.html" aria-label="返回首页" title="返回首页">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
     </a>
+  </div>
+  <div class="categories" id="catBar">
+    <ol class="type">
+      <li><a href="#" data-cat="all">所有</a></li>
+      <li><a href="#" data-cat="movie" class="active">电影</a></li>
+      <li><a href="#" data-cat="short">短片</a></li>
+    </ol>
   </div>
   <div class="grid" id="movieGrid"></div>
 </div>
@@ -381,6 +407,28 @@ const MOVIES = [
     sub: './subs/April.Story.1998.vtt',
     subFallback: 'https://video.roci.qzz.io/n1/April.Story.1998.vtt',
     poster: './img/april-story.jpg?v=1'
+  },
+  {
+    id: 'bigbang-let-not-fall',
+    title: '我们不要相爱了',
+    en: "Let's Not Fall in Love",
+    year: '2015',
+    cat: 'short',
+    desc: 'BIGBANG，把心动唱成一句克制的告别。',
+    src: 'https://video.roci.qzz.io/n1/hls/bigbang-let-not-fall/index.m3u8?v=1',
+    sub: '',
+    poster: './img/bigbang-let-not-fall.jpg?v=1'
+  },
+  {
+    id: 'let-not-fall-live',
+    title: '我们不要相爱了 · 深圳现场',
+    en: "Let's Not Fall in Love (Live in Shenzhen)",
+    year: '2015',
+    cat: 'short',
+    desc: '万人合唱，把不敢说的话唱成一片海。',
+    src: 'https://video.roci.qzz.io/n1/hls/let-not-fall-live/index.m3u8?v=1',
+    sub: '',
+    poster: './img/let-not-fall-live.jpg?v=1'
   }
 ];
 
@@ -416,9 +464,16 @@ const listView   = document.getElementById('listView');
 const playerView = document.getElementById('playerView');
 
 /* 片单卡片：一个文件里既当列表页又当播放页，?id= 决定看哪个 */
+/* 分类：所有 / 电影 / 短片，默认电影 */
+let listCat = 'movie';
+
 function renderList() {
   const grid = document.getElementById('movieGrid');
-  MOVIES.filter((m) => m.ready !== false).forEach((m) => {
+  grid.innerHTML = '';
+  MOVIES
+    .filter((m) => m.ready !== false)
+    .filter((m) => listCat === 'all' || (m.cat || 'movie') === listCat)
+    .forEach((m) => {
     const a = document.createElement('a');
     a.className = 'movie-card';
     a.href = './video.html?id=' + encodeURIComponent(m.id);
@@ -435,6 +490,19 @@ function renderList() {
         '<p class="desc">' + (m.desc || '') + '</p>' +
       '</div>';
     grid.appendChild(a);
+  });
+}
+
+/* 分类按钮：点一下切换筛选（照 interest 页的 data-filter 逻辑） */
+const catBar = document.getElementById('catBar');
+if (catBar) {
+  catBar.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-cat]');
+    if (!a) return;
+    e.preventDefault();
+    listCat = a.dataset.cat;
+    catBar.querySelectorAll('a').forEach((x) => x.classList.toggle('active', x === a));
+    renderList();
   });
 }
 
