@@ -198,7 +198,7 @@ video::cue{
 }
 /* 全屏时的退出按钮：做成原生控制条那种纯图标样式，与音量/⋮ 同一行、在音量左侧 */
 .fs-exit{
-  display:none; position:fixed; right:46px; bottom:36px; z-index:9;
+  display:none; position:fixed; right:46px; bottom:32px; z-index:9;
   width:32px; height:32px; padding:0; margin:0;
   appearance:none; border:0; border-radius:50%;
   background:transparent; color:rgba(255,255,255,.92);
@@ -217,11 +217,12 @@ video::cue{
    字幕随即退回浏览器默认样式 */
 video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 
-/* 音量/静音图标也藏掉：点开后弹出的竖向滑块会盖住右下角自己的全屏按钮，
-   两者叠在一起谁都点不准；音量交给系统音量键控制 */
-video::-webkit-media-controls-mute-button{ display:none !important; }
-video::-webkit-media-controls-volume-slider-container{ display:none !important; }
-video::-webkit-media-controls-volume-slider{ display:none !important; }
+/* 只在全屏里藏音量图标：它的滑块弹层会盖住右下角自己的全屏按钮，两者重叠谁都点不准。
+   非全屏不藏 —— 音量照常可用，也不会留下一个空壳弹层。
+   注意：滑块弹层本身在 closed shadow DOM 里，没有任何伪元素能去掉它，
+   所以全屏里鼠标划过原音量位置仍会闪出一个空的深色胶囊，但它在我们的按钮之下，
+   不影响点击（按钮 z-index 更高）。 */
+.stage:fullscreen video::-webkit-media-controls-mute-button{ display:none !important; }
 
 
 
