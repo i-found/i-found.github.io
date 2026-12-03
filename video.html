@@ -555,7 +555,7 @@ function renderList(animate) {
     grid.appendChild(card);
   });
 
-  /* FLIP：从旧位置滑到新位置 */
+  /* FLIP：从旧位置滑到新位置（先写初值并强制重排，否则浏览器会合并成一帧，动画不触发） */
   next.forEach((m) => {
     const el = cur.get(m.id);
     if (!el) return;
@@ -565,13 +565,15 @@ function renderList(animate) {
     if (!dx && !dy) return;
     el.classList.add('is-flipping');
     el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    void el.offsetHeight;
     requestAnimationFrame(() => {
       el.style.transform = '';
       setTimeout(() => el.classList.remove('is-flipping'), ANIM_MS + 40);
     });
   });
 
-  /* 新增项：下一帧去掉起始态，触发淡入 */
+  /* 新增项：先把起始态（透明 + 缩小）画出来，再下一帧去掉，触发淡入 */
+  void grid.offsetHeight;
   requestAnimationFrame(() => {
     grid.querySelectorAll('.is-entering').forEach((el) => el.classList.remove('is-entering'));
   });
