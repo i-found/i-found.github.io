@@ -207,7 +207,7 @@ video::cue{
   transition:background .15s ease;
 }
 .fs-exit:hover{background:rgba(255,255,255,.16);}
-.fs-exit svg{display:block;width:17px;height:17px;fill:currentColor;}
+.fs-exit svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .stage:fullscreen .fs-exit{display:inline-flex;}
 
 /* 原生控件里的全屏按钮藏掉：它在 stage 全屏里再点会切成 video 全屏，
@@ -374,7 +374,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
     <div class="cue-layer" id="cueLayer"></div>
-    <button class="fs-exit" id="fsExit" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg></button>
+    <button class="fs-exit" id="fsExit" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg></button>
     <div class="notice" id="notice"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
     <div class="empty">
