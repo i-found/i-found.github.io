@@ -531,7 +531,6 @@ const stage  = document.getElementById('stage');
 const video  = document.getElementById('player');
 let player = null;
 const titleEl= document.getElementById('filmTitle');
-const KEY    = 'movie-progress:' + (MOVIE_SRC || 'draft');
 
 if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
 
@@ -646,6 +645,7 @@ if (IS_LIST) {
     fill: true,
     playsinline: true,
     bigPlayButton: true,
+    loadingSpinner: false,          // 起播/跳转时那个白色转圈会在画面上闪一下，不要
     controlBar: {
       fullscreenToggle: false,        // 全屏走 stage，自绘字幕层才能一起进全屏
       pictureInPictureToggle: false,
@@ -849,25 +849,11 @@ if (IS_LIST) {
       subBtn.setAttribute('aria-pressed', String(cueOn));
     });
   }
-  // 恢复上次看到哪儿
-  video.addEventListener('loadedmetadata', () => {
-    const saved = parseFloat(localStorage.getItem(KEY) || '0');
-    if (saved > 5 && saved < video.duration - 10) {
-      video.currentTime = saved;
-      flash('已回到上次看到的位置');
-    }
-  });
-  // 记住进度（每 5 秒存一次，省一点写入）
-  let lastSave = 0;
-  video.addEventListener('timeupdate', () => {
-    if (!video.duration) return;
-    const now = Date.now();
-    if (now - lastSave < 5000) return;
-    lastSave = now;
-    localStorage.setItem(KEY, String(video.currentTime));
-  });
+  /* 一律从头播，不做「记忆进度」。
+     原因：续播要在 loadedmetadata 时把 currentTime 跳到目标位置，hls.js 就得为那个
+     位置重新拉分片；离片头越远，这个空窗越长（实测跳到 3000s 时，点播放后先是
+     约 2 秒全黑才出画）。看起来就是「闪一下黑」。既然从头播也够了，就不做这件事。 */
   video.addEventListener('ended', () => {
-    localStorage.removeItem(KEY);
     if (document.fullscreenElement) document.exitFullscreen();
     else if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen();
   });
@@ -875,7 +861,6 @@ if (IS_LIST) {
 
 // 重头播放
 document.getElementById('reset').addEventListener('click', () => {
-  localStorage.removeItem(KEY);
   video.currentTime = 0;
   video.play().catch(() => {});
 });
