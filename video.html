@@ -204,11 +204,14 @@ video::cue{
   background:transparent; color:rgba(255,255,255,.92);
   cursor:pointer; line-height:0;
   align-items:center; justify-content:center;
-  transition:background .15s ease;
+  /* 显隐跟随原生控制条：默认透明，.is-on 时淡入 */
+  opacity:0; pointer-events:none;
+  transition:background .15s ease, opacity .2s ease;
 }
 .fs-exit:hover{background:rgba(255,255,255,.16);}
 .fs-exit svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .stage:fullscreen .fs-exit{display:inline-flex;}
+.stage:fullscreen .fs-exit.is-on{opacity:1;pointer-events:auto;}
 
 /* 原生控件里的全屏按钮藏掉：它在 stage 全屏里再点会切成 video 全屏，
    字幕随即退回浏览器默认样式 */
@@ -865,6 +868,30 @@ fsBtn.addEventListener('click', () => {
 /* 全屏内右下角的按钮：只是同一功能的入口，点它退出全屏 */
 const fsExitBtn = document.getElementById('fsExit');
 if (fsExitBtn) fsExitBtn.addEventListener('click', exitFullscreen);
+
+/* 显隐节奏对齐原生控制条：鼠标一动就出现，静止约 2.6 秒后淡出；暂停时保持可见 */
+let idleTimer;
+const wakeFsExit = () => {
+  if (!fsExitBtn || !inFullscreen()) return;
+  fsExitBtn.classList.add('is-on');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (video.paused) return;                 // 暂停时原生控制条常驻，这里也保持
+    fsExitBtn.classList.remove('is-on');
+  }, 2600);
+};
+['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
+  document.addEventListener(ev, wakeFsExit, { passive: true });
+});
+document.addEventListener('fullscreenchange', () => {
+  if (inFullscreen()) wakeFsExit();
+  else { clearTimeout(idleTimer); fsExitBtn.classList.remove('is-on'); }
+});
+video.addEventListener('play', wakeFsExit);
+video.addEventListener('pause', () => {
+  clearTimeout(idleTimer);
+  if (inFullscreen()) fsExitBtn.classList.add('is-on');
+});
 
 /* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”，
    表现就是按空格跳成了全屏 */
