@@ -92,21 +92,8 @@ html.is-list #playerView{display:none;}
   transform: translateZ(0);
   z-index:0;
 }
-/* 封面层：播放开始后接管，整页唯一"在画面上"的封面。
-   为什么不用 video.js 内置封面撑过片头：它和 <video> 同在播放器里，播放中会被
-   Chrome 提到硬件覆盖层的画面整个盖住（实测 poster 元素 display 正常却一个像素不显示），
-   外面这层才压得住。object-fit 与画面一致，切换时不会出现取景跳变。 */
-.poster-layer{
-  position:absolute; left:0; top:0; width:100%; height:100%;
-  object-fit:contain; background:transparent;
-  z-index:3; pointer-events:none;
-  opacity:0;
-}
-.poster-layer.on{ opacity:1; }                   /* 开播瞬间接管，此时 video.js 封面正在消失 */
-/* 画面真正出现后再淡出 0.45s：底层已经是同一场景的画面，不会露出黑 */
-.poster-layer.hide{ opacity:0; transition:opacity .45s ease; }
-/* 播放前：画面 < video.js 封面 < 大播放按钮/控制条 */
-.stage .vjs-poster{ z-index:1; }
+/* 播放器不显示封面（封面图只属于片单卡片）。
+   没有封面就没有「亮封面 → 片头黑场」的落差，也就不存在那下闪。 */
 .stage .vjs-big-play-button,
 .stage .vjs-control-bar{ z-index:2; }
 /* 未配置直链时的占位 */
@@ -405,7 +392,6 @@ video::cue{
 
   <div class="stage pending" id="stage">
     <video id="player" class="video-js vjs-default-skin vjs-big-play-centered" playsinline preload="auto" crossorigin="anonymous"></video>
-    <img class="poster-layer" id="posterLayer" alt="" aria-hidden="true">
     <div class="cue-layer" id="cueLayer"></div>
     <button class="fs-exit" id="fsExit" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg></button>
     <div class="notice" id="notice"></div>
@@ -537,7 +523,6 @@ const EMBED_URL   = "";
 const EMBED_PORTRAIT = false;   // 竖屏片源填 true，按 9:16 收窄显示
 /* ========================================================== */
 const MOVIE_NAME = (_CUR && _CUR.title) || 'My Love (2021)';
-const POSTER     = (_CUR && _CUR.poster) || '';
 /* ========================================================== */
 
 const stage  = document.getElementById('stage');
@@ -651,14 +636,14 @@ if (IS_LIST) {
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
 
-  /* ---------- video.js：控制条、封面、全屏、音量全交给它 ----------
+  /* ---------- video.js：控制条、全屏、音量全交给它 ----------
      video.js 会把这个已经存在的 <video> 包进 .video-js 容器，
-     元素本身不变，所以下面 hls.js 依旧挂同一个 tech。 */
+     元素本身不变，所以下面 hls.js 依旧挂同一个 tech。
+     不设 poster：封面图是片单卡片的资产，播放页不放，也就没有「亮封面跳黑场」那一下。 */
   player = window.videojs('player', {
     controls: true,
     preload: 'auto',
     fill: true,
-    poster: POSTER || undefined,     // 播放前由它显示；开播瞬间交给下面那层接管
     playsinline: true,
     bigPlayButton: true,
     controlBar: {
@@ -668,53 +653,6 @@ if (IS_LIST) {
     }
   });
   window.__player = player;
-
-  /* ---------- 片头守卫 ----------
-     实测片源前 0.5~0.6 秒是纯黑帧（帧亮度 0），而 video.js 一开播就把封面撤掉，
-     于是看到「亮封面 → 全黑 → 出画」的硬跳，也就是那下闪。
-     做法：开播瞬间用同图同尺寸的外层封面接管，等画面真正有内容了再淡出。
-     只在第一次开播时处理，之后暂停/续播画面本来就在。 */
-  const frameLum = () => {
-    try {
-      const c = frameLum.canvas || (frameLum.canvas = document.createElement('canvas'));
-      c.width = 64; c.height = 36;
-      const g = c.getContext('2d', { willReadFrequently: true });
-      g.drawImage(video, 0, 0, 64, 36);
-      const d = g.getImageData(0, 0, 64, 36).data;
-      let s = 0;
-      for (let i = 0; i < d.length; i += 4) s += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
-      return s / (64 * 36);
-    } catch (_) {
-      return 999;      // 读不到（跨域污染等）就别挡着，直接放行
-    }
-  };
-  const posterLayer = document.getElementById('posterLayer');
-  let posterGuardDone = false;
-  const releasePoster = () => {
-    posterGuardDone = true;
-    posterLayer.classList.add('hide');           // 0.45s 淡出，底层已经是同一场景的画面
-    setTimeout(() => { posterLayer.hidden = true; }, 600);
-  };
-  const holdPosterUntilPicture = () => {
-    if (posterGuardDone || !POSTER) return;
-    if (!posterLayer.classList.contains('on')) {
-      posterLayer.hidden = false;
-      posterLayer.classList.add('on');           // 与 video.js 那张同图同尺寸，接得无缝
-    }
-    const deadline = performance.now() + 4000;   // 兜底：片头再长也不能一直挡着
-    const watch = () => {
-      if (posterGuardDone) return;
-      if (video.paused || video.ended || performance.now() > deadline) { releasePoster(); return; }
-      if (frameLum() > 12) { releasePoster(); return; }   // 已经有画面内容
-      requestAnimationFrame(watch);
-    };
-    requestAnimationFrame(watch);
-  };
-  if (POSTER) {
-    posterLayer.src = POSTER;
-    player.on('play', holdPosterUntilPicture);
-    player.on('playing', holdPosterUntilPicture);
-  }
 
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
