@@ -939,9 +939,13 @@ const paintPauseFrame = () => {
   c.style.height = r.h + 'px';
   try { c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); } catch (_) {}
 };
+/* 视频是否真正播放过：没播放过时 video 显示的是 poster（海报），
+   此刻 drawImage 只能拿到黑场/首帧，盖上去反而把海报变成黑屏，
+   点播放时还会出现“海报一闪”的跳变。所以只在播放过后才启用覆盖层。 */
+let hasPlayed = false;
 const syncPauseFrame = () => {
   const c = ensurePauseFrame();
-  if (inFullscreen() && video.paused && video.readyState >= 2) {
+  if (inFullscreen() && video.paused && hasPlayed && video.readyState >= 2) {
     paintPauseFrame();
     c.style.display = 'block';
   } else {
@@ -959,7 +963,7 @@ document.addEventListener('fullscreenchange', () => {
     syncPauseFrame();
   }
 });
-video.addEventListener('play', () => { showFsExit(true); syncPauseFrame(); });
+video.addEventListener('play', () => { hasPlayed = true; showFsExit(true); syncPauseFrame(); });
 video.addEventListener('pause', () => {
   clearTimeout(idleTimer);
   if (inFullscreen()) fsExitBtn.classList.add('is-on');
