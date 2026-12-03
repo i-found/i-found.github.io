@@ -921,17 +921,24 @@ const syncFullscreenChrome = () => {
   document.addEventListener(ev, syncFullscreenChrome);
 });
 
-/* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”，
-   表现就是按空格跳成了全屏 */
+/* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”。
+   video.js 的控制条按钮本身是 <button>，点完全屏按钮后焦点留在它身上，
+   全屏里按空格就被当成「再点一次全屏」，所以这里一并处理。 */
 document.querySelectorAll('.bar .btn').forEach((el) => {
   el.addEventListener('click', () => el.blur());
+});
+player.el_.addEventListener('click', (e) => {
+  const btn = e.target.closest && e.target.closest('button');
+  if (btn) btn.blur();
 });
 
 // 键盘
 document.addEventListener('keydown', (e) => {
   if (!video.src) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  if (e.target.tagName === 'BUTTON') e.target.blur();   // 焦点按钮抢走空格
+  // 焦点若停在某个按钮上，空格会被浏览器当成“点它”，先让它失焦再用自己的逻辑
+  const focused = document.activeElement;
+  if (focused && focused.tagName === 'BUTTON') focused.blur();
   if (e.code === 'Space' || e.key === 'k') { e.preventDefault(); e.stopPropagation(); video.paused ? video.play() : video.pause(); }
   if (e.key === 'ArrowRight') { e.preventDefault(); video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); }
   if (e.key === 'ArrowLeft')  { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 5); }
