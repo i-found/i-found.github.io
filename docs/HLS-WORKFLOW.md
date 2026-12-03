@@ -6,16 +6,25 @@
 
 ## 0. 一句话原则
 
-**源是 H.264 就不转码；源不是 H.264（含 H.265/HEVC）就一律转 H.264。**
+**H.264 源 → 直接切 ts；H.265/HEVC 源 → 直接切 fMP4（不转码）；AV1/VP9/MPEG-2/VC-1 才转 H.264。**
 
-> **2026-12-02 规则变更**：此前记载的"HEVC 优先 remux 成 fMP4 达到无损"这条**已作废**，不要再采用。
+> **2026-12-03 规则更正（实测推翻 12-02 的结论）**
 >
-> 原因是播放端有两个硬限制，remux 无损方案无法绕过：
+> 用 Chrome 158（Windows 官方版）实测：情书 `x265 10bit` 源直接 `-c copy` 切 **fMP4**（`init.mp4` + `seg_*.m4s`），窗口模式、全屏、播放中字幕均正常显示，控制台无报错、无解码失败。
 >
-> 1. Chrome 对 HEVC 走 Windows Media Foundation 的**硬件 overlay plane**，该层由 GPU 直接输出到屏幕，CSS 的 `z-index` / `transform` / `position:fixed` 全都无法作用于它。结果是自绘字幕 DOM 被压在视频下面，全屏时字幕不可见、只在鼠标移动导致控制条重绘时闪现。
-> 2. 想绕开就只能用 `<video>` 自己的原生字幕轨道（`<track>` + `::cue`），但 Chrome 的 `::cue` **不支持 `@font-face` 自托管字体**，字体必然退化为系统字体，样式无法接受。
+> 此前「HEVC 帧走 GPU overlay plane 会盖住自绘字幕」的结论**在当前 Chrome 上已不复现**，不再因为字幕问题把 HEVC 全量转码。
 >
-> 只有 H.264 走常规合成路径，DOM 覆盖层才能稳定叠在画面之上。因此：**凡是非 H.264（H.265/HEVC、AV1、VP9、MPEG-2、VC-1 等），无论容器是 mp4 还是 ts，一律转码为 H.264。**
+> 唯一硬红线：**HEVC 不能用 ts 封装**。Chrome 不支持 ts 容器里的 HEVC，会转圈/黑屏，必须用 fMP4：
+>
+> ```bash
+> ffmpeg -i in.mp4 -c copy -f hls -hls_segment_type fmp4 -hls_time 10 \
+>   -hls_playlist_type vod -hls_segment_filename "seg_%04d.m4s" \
+>   -hls_fmp4_init_filename "init.mp4" "index.m3u8"
+> ```
+>
+> 生成物必须是 `init.mp4` + `seg_*.m4s`，m3u8 里有 `#EXT-X-MAP:URI="init.mp4"`。**务必在输出目录内执行 ffmpeg**，否则 `init.mp4` 会写到当前工作目录。
+>
+> 兼容性：iOS Safari 支持 HEVC；Android 与旧版浏览器支持参差。自用场景直接 fMP4；面向杂设备可退回 H.264 转码。
 
 ---
 
@@ -56,38 +65,37 @@ ffprobe -v error -select_streams a:0 \
 | 源编码 | 说明 | 处理方式 | 画质 |
 |---|---|---|---|
 | **h264 (avc1)** | 浏览器全支持，ts/mp4 都行 | **不转码**，直接切 ts 或保持原分片 | 无损 |
-| **hevc (h265) 8bit** | 字幕 DOM 无法叠加（overlay plane） | **必须转 H.264** | 有损失，crf18 近乎无感 |
-| **hevc (h265) 10bit** | 同上，且 10bit 转 8bit | **必须转 H.264** + `-pix_fmt yuv420p` | 有损失 |
-| **av1 / vp9** | 浏览器支持但同样不保证 DOM 叠加 | **统一转 H.264** | 有损失 |
+| **hevc (h265) 8bit** | Chrome 158 实测可播、字幕正常 | **直接切 fMP4**（`-c copy`，须 `init.mp4`） | 无损 |
+| **hevc (h265) 10bit** | 同上，10bit 也能直接播 | **直接切 fMP4**（`-c copy`） | 无损 |
+| **av1 / vp9** | 浏览器支持但 HLS 链路不稳 | **统一转 H.264** | 有损失 |
 | **mpeg2video / vc1 / wmv** | 浏览器不支持 | **必须转 H.264** | 有损失 |
 | **vc1 / rmvb / 老片** | 必须转 | 转 H.264 | 有损失 |
 | 音频 **ac3 / dts / eac3** | 浏览器不支持 | 单独转 AAC，画面可 copy | 画面无损 |
 
-**判断口诀（2026-12-02 起）：**
+**判断口诀（2026-12-03 起）：**
 
-- 源是 **H.264** → 一路绿灯，不用碰编码，直接切 ts
-- 源是 **非 H.264（H.265/HEVC、AV1、VP9…）** → **一律转 H.264**，用 crf18 + veryfast，见第 6 节
-- 不要再走"HEVC remux 成 fMP4"那条路 —— 画质是无损了，但全屏字幕必然失效，见第 0 节的规则变更说明
-
----
-
-## 3. 第二步：HEVC 请直接转码，不要再做兼容性探测
-
-> **本节已作废（2026-12-02）。**
->
-> 旧流程是「先测 `isTypeSupported`，能解 mp4 就 remux 成 fMP4」。这个探测结果**只能证明能解码，不能证明字幕能显示**：
->
-> ```
-> MediaSource.isTypeSupported('video/mp4; codecs="hvc1.1.6.L120.90"')  → true   （能解码，但不代表 DOM 能叠加）
-> ```
->
-> HEVC 解码走 Media Foundation 硬件 overlay plane，画面由 GPU 直接输出，自绘字幕 DOM 叠不上去；全屏时表现为字幕消失、只在鼠标移动时才闪现。而这个现象**无法用任何前端手段修复**。
->
-> 因此：**判定为 HEVC 就直接进第 6 节转码**，不要浪费时间做探测，也不要再走第 4 节的 remux 路线（该节仅作历史记录保留）。
+- 源是 **H.264** → 直接切 ts
+- 源是 **H.265/HEVC** → **直接切 fMP4**（不转码），见第 4 节
+- 源是 **AV1 / VP9 / MPEG-2 / VC-1** → 转 H.264，见第 6 节
+- HEVC **不能**切 ts（Chrome 不支持 ts 容器里的 HEVC）
 
 ---
 
-## 4. HEVC → fMP4 无损 remux（⚠️ 已废弃，仅作历史记录）
+## 3. 第二步：HEVC 直接切 fMP4
+
+> **2026-12-03 更正**：此前"HEVC 一律转码"的结论已被实测推翻（见第 0 节）。HEVC 走 fMP4 可直接播放，自绘字幕正常，无需转码。
+
+只需记住三点：
+
+1. 必须 **fMP4**（`-hls_segment_type fmp4`），不能 ts
+2. 必须有 `init.mp4`（`-hls_fmp4_init_filename init.mp4`，且要在输出目录内执行 ffmpeg）
+3. m3u8 里要有 `#EXT-X-MAP:URI="init.mp4"`
+
+直接进第 4 节执行，不需要转码，也不需要 `isTypeSupported` 探测。
+
+---
+
+## 4. HEVC → fMP4 无损切片（现用方案）
 
 ### 4.1 如果源是分片，先拼成一个文件
 
@@ -114,9 +122,9 @@ ffmpeg -hide_banner -loglevel error -y \
 | 坑 | 现象 | 解法 |
 |---|---|---|
 | 少了 `-bsf:a aac_adtstoasc` | `Malformed AAC bitstream detected`，直接失败 | 必须加，AAC 从 ADTS 转 ASC |
-| 少了 `-tag:v hvc1` | Chrome 不认，黑屏 | 必须加，ffmpeg 默认写 `hev1`，Chrome 只认 `hvc1` |
-| `-hls_fmp4_init_filename` 用相对路径 | **init.mp4 不生成**，播放器 404 | 必须写**绝对路径** |
-| init 用绝对路径后 | m3u8 里 `EXT-X-MAP:URI` 写成了本地路径 | 生成后必须改回相对 `init.mp4` |
+| 没加 `-tag:v hvc1` | ffmpeg 默认写 `hev1` | **Chrome 158 实测 `hev1` 也能播**；若遇黑屏再补 `-tag:v hvc1` |
+| `-hls_fmp4_init_filename` 用相对路径 | **init.mp4 生成到当前工作目录**，输出目录里没有，播放器 404 | **先 `cd` 到输出目录再执行 ffmpeg**（推荐），或改用绝对路径 |
+| init 用绝对路径后 | m3u8 里 `EXT-X-MAP:URI` 写成绝对路径，线上 404 | 改回相对 `init.mp4`，或直接用"输出目录内执行"的做法 |
 
 修 m3u8 的这一行（Python）：
 
