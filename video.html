@@ -267,10 +267,12 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   border-radius:14px;overflow:hidden;
   background:rgba(255,255,255,.03);
   border:1px solid var(--line);
-  transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease;
+  /* 照兴趣页 .portfolio-item：all 0.5s ease-out，悬停 scale(1.1) */
+  transition:all .5s ease-out;
 }
+.movie-card:hover{z-index:9;}
 .movie-card:hover .mc-inner{
-  transform:translateY(-4px) scale(1.02);
+  transform:scale(1.1);
   border-color:rgba(232,192,125,.42);
   box-shadow:0 20px 46px -22px rgba(0,0,0,.95);
 }
@@ -546,6 +548,8 @@ function initFilter() {
     itemSelector: '.movie-card',
     layoutMode: 'fitRows',
     filter: '.movie',
+    /* isotope 默认给容器加 overflow:hidden，会把悬停放大的卡片裁掉，改回 visible */
+    containerStyle: { position: 'relative', overflow: 'visible' },
     animationOptions: anim
   });
 
