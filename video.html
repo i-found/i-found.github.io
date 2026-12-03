@@ -255,18 +255,22 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   transition-property:transform,opacity;
 }
 
+/* 卡片本身由 isotope 接管定位（内联 transform），所以外观和悬停缩放放到内层 .mc-inner */
 .movie-card{
-  display:flex;flex-direction:column;
+  display:block;
   width:calc((100% - 60px) / 3);
   margin:0 20px 20px 0;
   min-width:0;
+}
+.mc-inner{
+  display:flex;flex-direction:column;height:100%;
   border-radius:14px;overflow:hidden;
   background:rgba(255,255,255,.03);
   border:1px solid var(--line);
-  transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease;
+  transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease;
 }
-.movie-card:hover{
-  transform:translateY(-4px);
+.movie-card:hover .mc-inner{
+  transform:translateY(-4px) scale(1.02);
   border-color:rgba(232,192,125,.42);
   box-shadow:0 20px 46px -22px rgba(0,0,0,.95);
 }
@@ -277,12 +281,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   display:flex;align-items:center;justify-content:center;
   background:linear-gradient(135deg,#222932 0%,#12161b 55%,#0a0c0f 100%);
 }
-.movie-poster img{
-  display:block;width:100%;height:100%;object-fit:cover;
-  transition:transform .45s ease;
-}
-/* isotope 用内联 transform 定位，卡片的 translateY 上浮会被顶掉，改用图片放大做悬停反馈 */
-.movie-card:hover .movie-poster img{transform:scale(1.045);}
+.movie-poster img{display:block;width:100%;height:100%;object-fit:cover;}
 .movie-poster .ph{
   padding:0 16px;text-align:center;
   font-size:14px;color:var(--dim);letter-spacing:.08em;
@@ -511,13 +510,15 @@ function buildCard(m) {
     ? '<img src="' + m.poster + '" alt="' + m.title + '" loading="lazy">'
     : '<span class="ph">' + m.title + '</span>';
   a.innerHTML =
-    '<div class="movie-poster">' + poster +
-      '<span class="movie-badge">' + m.year + '</span>' +
-    '</div>' +
-    '<div class="movie-meta">' +
-      '<h2>' + m.title + '</h2>' +
-      '<p class="en">' + (m.en || '') + '</p>' +
-      '<p class="desc">' + (m.desc || '') + '</p>' +
+    '<div class="mc-inner">' +
+      '<div class="movie-poster">' + poster +
+        '<span class="movie-badge">' + m.year + '</span>' +
+      '</div>' +
+      '<div class="movie-meta">' +
+        '<h2>' + m.title + '</h2>' +
+        '<p class="en">' + (m.en || '') + '</p>' +
+        '<p class="desc">' + (m.desc || '') + '</p>' +
+      '</div>' +
     '</div>';
   return a;
 }
