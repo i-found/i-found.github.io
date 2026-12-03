@@ -532,7 +532,9 @@ function renderList(animate) {
     el.style.left = (r.left - box.left) + 'px';
     el.style.top = (r.top - box.top) + 'px';
     el.style.width = r.width + 'px';
-    el.classList.add('anim', 'is-leaving');
+    el.classList.add('anim');
+    void el.offsetHeight;            // 先让浏览器吃到 anim 的 transition，再加退场态
+    el.classList.add('is-leaving');
     cur.delete(id);
     setTimeout(() => el.remove(), ANIM_MS + 40);
   });
