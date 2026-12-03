@@ -900,42 +900,73 @@ fsExitBtn.addEventListener('mouseleave', () => showFsExit(true));
 ['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
   document.addEventListener(ev, () => showFsExit(true), { passive: true });
 });
-/* 以「暂停」状态切入全屏时，Chrome 会把暂停帧按旧尺寸重绘（画面压扁）；播放一帧就恢复。
-   这里在切入全屏后若仍处于暂停，就静音地“播放一帧再暂停”，等效于用户手动点一下播放，
-   让渲染管线按全屏后的新尺寸重建画面。只在有已解码帧时才做，不会产生网络请求。 */
-const kickPausedFrame = () => {
-  if (!inFullscreen() || !video.paused || video.readyState < 2) return;
-  const wasMuted = video.muted;
-  video.muted = true;
-  const stop = () => {
-    if (!video.paused) video.pause();
-    video.muted = wasMuted;
-  };
-  const p = video.play();
-  if (p && typeof p.then === 'function') {
-    p.then(() => {
-      if (typeof video.requestVideoFrameCallback === 'function') {
-        video.requestVideoFrameCallback(stop);   // 确保至少渲染出下一帧后再停
-        setTimeout(stop, 200);                    // 兜底
-      } else {
-        setTimeout(stop, 80);
-      }
-    }).catch(() => { video.muted = wasMuted; });
+/* ============================================================
+   暂停帧覆盖层：
+   Chrome 在「全屏 + 暂停」状态下，进入全屏几秒后会把暂停帧按旧尺寸重绘（画面被压扁），
+   而且任何一次性的 seek / 播放 / 合成抖动都只是短暂纠正，几秒后又会复发。
+   这里改为不再依赖浏览器对 video 元素的画面渲染：暂停时用 canvas 把当前解码帧
+   按正确比例重画并盖住 video 的显示区，画面几何完全由我们控制，永不失真。
+   ============================================================ */
+let pauseFrame = null;
+const ensurePauseFrame = () => {
+  if (pauseFrame) return pauseFrame;
+  pauseFrame = document.createElement('canvas');
+  pauseFrame.style.cssText =
+    'position:absolute; left:0; top:0; display:none; pointer-events:none;';
+  video.insertAdjacentElement('afterend', pauseFrame);   // 插在 video 之后、字幕层之前
+  return pauseFrame;
+};
+/* 按 videoWidth/videoHeight 算出画面在容器内的精确矩形（等价于 object-fit:contain） */
+const frameRect = () => {
+  const cw = stage.clientWidth, ch = stage.clientHeight;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!cw || !ch || !vw || !vh) return null;
+  const ar = vw / vh;
+  let w = cw, h = cw / ar;
+  if (h > ch) { h = ch; w = ch * ar; }
+  return { x: (cw - w) / 2, y: (ch - h) / 2, w, h };
+};
+const paintPauseFrame = () => {
+  const c = ensurePauseFrame();
+  const r = frameRect();
+  if (!r) return;
+  const dpr = window.devicePixelRatio || 1;
+  c.width  = Math.max(1, Math.round(r.w * dpr));
+  c.height = Math.max(1, Math.round(r.h * dpr));
+  c.style.left   = r.x + 'px';
+  c.style.top    = r.y + 'px';
+  c.style.width  = r.w + 'px';
+  c.style.height = r.h + 'px';
+  try { c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); } catch (_) {}
+};
+const syncPauseFrame = () => {
+  const c = ensurePauseFrame();
+  if (inFullscreen() && video.paused && video.readyState >= 2) {
+    paintPauseFrame();
+    c.style.display = 'block';
   } else {
-    setTimeout(stop, 80);
+    c.style.display = 'none';
   }
 };
+
 document.addEventListener('fullscreenchange', () => {
   if (inFullscreen()) {
     showFsExit(false);
-    setTimeout(kickPausedFrame, 80);
-  } else { clearTimeout(idleTimer); fsExitBtn.classList.remove('is-on'); }
+    setTimeout(syncPauseFrame, 120);        // 等全屏布局稳定后再覆盖
+  } else {
+    clearTimeout(idleTimer);
+    fsExitBtn.classList.remove('is-on');
+    syncPauseFrame();
+  }
 });
-video.addEventListener('play', () => showFsExit(true));
+video.addEventListener('play', () => { showFsExit(true); syncPauseFrame(); });
 video.addEventListener('pause', () => {
   clearTimeout(idleTimer);
   if (inFullscreen()) fsExitBtn.classList.add('is-on');
+  syncPauseFrame();
 });
+video.addEventListener('seeked', syncPauseFrame);
+window.addEventListener('resize', syncPauseFrame);
 
 /* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”，
    表现就是按空格跳成了全屏 */
