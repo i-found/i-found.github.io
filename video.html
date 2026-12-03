@@ -195,6 +195,9 @@ video::cue{
 }
 .stage:fullscreen video{
   width:100%; height:100%; aspect-ratio:auto; object-fit:contain;
+  /* 全屏时不做层提升：独立合成层在「暂停」状态下不会重算显示区域，
+     进入全屏几秒后画面会被按旧尺寸重绘（压扁）。交回硬件覆盖层后由驱动缩放，几何始终正确。 */
+  transform:none;
 }
 /* 全屏时的退出按钮：做成原生控制条那种纯图标样式，与音量/⋮ 同一行、在音量左侧 */
 .fs-exit{
@@ -900,37 +903,9 @@ fsExitBtn.addEventListener('mouseleave', () => showFsExit(true));
 ['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
   document.addEventListener(ev, () => showFsExit(true), { passive: true });
 });
-/* 暂停状态下切入全屏时，Chrome 会沿用切入前的画面几何，表现为画面被上下压扁；
-   一播放立刻恢复正常，再暂停也不会复发 —— 说明只是暂停帧的合成参数没按新尺寸重算。
-   这里在切入全屏后把当前帧重新解一次，强制它按新尺寸重绘。 */
-const isBuffered = (t) => {
-  const b = video.buffered;
-  for (let i = 0; i < b.length; i++) {
-    if (t >= b.start(i) && t <= b.end(i)) return true;
-  }
-  return false;
-};
-const refreshPausedFrame = (allowShake = true) => {
-  if (!inFullscreen() || !video.paused || video.readyState < 2) return;
-  if (isBuffered(video.currentTime + 0.001)) {
-    video.currentTime += 0.001;                      // 1ms 跳转即可让暂停帧按当前尺寸重解一次
-    return;
-  }
-  if (!allowShake) return;
-  video.style.transform = 'translateZ(0) scale(1.0006)';   // 兜底：抖动合成属性，强制刷新视频四边形
-  requestAnimationFrame(() => { video.style.transform = 'translateZ(0)'; });
-};
-/* 真正的问题在于：暂停帧在进入全屏几秒后才被重新提交，而那次提交沿用了旧的画面区域。
-   所以暂停期间要持续把画面区域“失效”，否则修好一次过几秒又会压扁。 */
-setInterval(() => {
-  if (!video.paused || video.seeking) return;
-  refreshPausedFrame(false);
-}, 1500);
 document.addEventListener('fullscreenchange', () => {
-  if (inFullscreen()) {
-    showFsExit(false);
-    setTimeout(refreshPausedFrame, 60);
-  } else { clearTimeout(idleTimer); fsExitBtn.classList.remove('is-on'); }
+  if (inFullscreen()) showFsExit(false);
+  else { clearTimeout(idleTimer); fsExitBtn.classList.remove('is-on'); }
 });
 video.addEventListener('play', () => showFsExit(true));
 video.addEventListener('pause', () => {
