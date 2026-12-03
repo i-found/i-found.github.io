@@ -869,25 +869,28 @@ fsBtn.addEventListener('click', () => {
 const fsExitBtn = document.getElementById('fsExit');
 if (fsExitBtn) fsExitBtn.addEventListener('click', exitFullscreen);
 
-/* 显隐节奏对齐原生控制条：鼠标一动就出现，静止约 2.6 秒后淡出；暂停时保持可见 */
+/* 显隐节奏对齐原生控制条：鼠标一动就出现，静止约 3 秒后淡出；暂停时常驻。
+   刚进全屏时原生控制条本来就不隐藏，所以那时也只显示、不启动计时。 */
 let idleTimer;
-const wakeFsExit = () => {
+const showFsExit = (startTimer = true) => {
   if (!fsExitBtn || !inFullscreen()) return;
   fsExitBtn.classList.add('is-on');
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => {
-    if (video.paused) return;                 // 暂停时原生控制条常驻，这里也保持
-    fsExitBtn.classList.remove('is-on');
-  }, 2600);
+  if (startTimer) {
+    idleTimer = setTimeout(() => {
+      if (video.paused) return;               // 暂停时原生控制条常驻，这里也保持
+      fsExitBtn.classList.remove('is-on');
+    }, 3000);
+  }
 };
 ['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
-  document.addEventListener(ev, wakeFsExit, { passive: true });
+  document.addEventListener(ev, () => showFsExit(true), { passive: true });
 });
 document.addEventListener('fullscreenchange', () => {
-  if (inFullscreen()) wakeFsExit();
+  if (inFullscreen()) showFsExit(false);
   else { clearTimeout(idleTimer); fsExitBtn.classList.remove('is-on'); }
 });
-video.addEventListener('play', wakeFsExit);
+video.addEventListener('play', () => showFsExit(true));
 video.addEventListener('pause', () => {
   clearTimeout(idleTimer);
   if (inFullscreen()) fsExitBtn.classList.add('is-on');
