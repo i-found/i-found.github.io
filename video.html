@@ -79,16 +79,19 @@ html.is-list #playerView{display:none;}
   /* 关键：强制 video 退出硬件覆盖层（overlay plane），改走普通合成层。 */
   transform: translateZ(0);
 }
-/* 播放启动遮挡层：Chrome 在 play 时立刻撤掉原生 poster，而多数影片片头是黑场，
-   于是看到「亮海报 → 全黑」的硬跳（每个片源都会有）。用同一张海报盖住，
-   直到画面真正有内容（亮度检测）再淡出。平时透明，pointer-events 穿透不影响控制条。 */
+/* 封面层：页面上唯一的封面。
+   不使用原生 poster —— 它在 play 时会被 Chrome 立刻撤掉，和这层形成
+   「poster(contain) → 本层(cover) → 视频帧」两次跳变，就是那两下闪。
+   这里 object-fit 与 video 完全一致，出现/消失都不会有取景变化。 */
 .poster-layer{
   position:absolute; left:0; top:0; width:100%; height:100%;
   object-fit:contain; background:#000;
   z-index:3; pointer-events:none;
-  opacity:0; transition:opacity .28s ease;
+  opacity:0; transition:none;
 }
-.poster-layer.show{opacity:1; transition:none;}   /* 盖上去要立即生效，不能淡入 */
+.poster-layer.show{opacity:1;}
+/* 画面真正出来后再淡出，淡出期间底层已经是同一场景的画面，不会露出黑 */
+.poster-layer.show.fade{opacity:0; transition:opacity .26s ease;}
 /* 未配置直链时的占位 */
 .empty{
   display:none;
@@ -637,8 +640,9 @@ if (IS_LIST) {
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
   if (POSTER) {
-    video.poster = POSTER;          // 未播放时由原生 poster 显示（控制条可见可点）
-    posterLayer.src = POSTER;       // 同一张图，播放启动瞬间接替 poster 挡住黑场
+    // 只用自己的封面层，不设 video.poster：避免 play 时原生 poster 被撤掉造成跳变
+    posterLayer.src = POSTER;
+    posterLayer.classList.add('show');
   }
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
@@ -978,11 +982,17 @@ const frameLum = () => {
 
 let shieldRaf = 0;
 let shieldDeadline = 0;
+let shieldFadeTimer = 0;
 
+/* 画面真正出现后，把封面在 0.26s 内淡出。
+   此时底层 video 已经是同一场景的画面，淡出不会露出黑，也没有取景变化。 */
 const dropStartShield = () => {
   cancelAnimationFrame(shieldRaf);
   shieldRaf = 0;
-  posterLayer.classList.remove('show');
+  if (!posterLayer.classList.contains('show')) return;
+  posterLayer.classList.add('fade');
+  clearTimeout(shieldFadeTimer);
+  shieldFadeTimer = setTimeout(() => posterLayer.classList.remove('show', 'fade'), 340);
 };
 
 const watchStartShield = () => {
@@ -990,7 +1000,7 @@ const watchStartShield = () => {
     dropStartShield();
     return;
   }
-  if (frameLum() > 12) {           // 画面已经有内容，淡出海报
+  if (frameLum() > 12) {           // 画面已经有内容，淡出封面
     dropStartShield();
     return;
   }
@@ -999,10 +1009,10 @@ const watchStartShield = () => {
 
 const armStartShield = () => {
   if (!POSTER) return;
-  if (video.currentTime > 0.15) return;   // 续播本身就有画面
-  if (frameLum() > 12) return;            // 已经有画面，不必遮挡
-  posterLayer.classList.add('show');      // 与刚被撤掉的原生 poster 是同一张图，无缝
-  shieldDeadline = performance.now() + 2500;   // 兜底：最多挡 2.5 秒（片头长黑场时也要放行）
+  if (!posterLayer.classList.contains('show')) return;  // 封面已淡出过，后续播放不再处理
+  posterLayer.classList.remove('fade');
+  posterLayer.classList.add('show');
+  shieldDeadline = performance.now() + 2200;   // 兜底：片头长黑场时也要放行
   cancelAnimationFrame(shieldRaf);
   shieldRaf = requestAnimationFrame(watchStartShield);
 };
