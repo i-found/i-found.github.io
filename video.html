@@ -393,6 +393,7 @@ video::cue{
     <span class="tip" id="tip">空格 播放 / 暂停 · ← → 快退 / 快进 · F 全屏</span>
     <button class="btn" id="sub" aria-pressed="true" style="display:none">Subtitle</button>
     <button class="btn" id="reset">Restart</button>
+    <button class="btn" id="fs">Fullscreen</button>
   </div>
 
 </div>
@@ -622,6 +623,7 @@ if (IS_LIST) {
     stage.classList.add('portrait');
   }
   document.getElementById('reset').style.display = 'none';
+  document.getElementById('fs').style.display = 'none';
   document.getElementById('tip').textContent = '进度、画质、全屏由片源方播放器控制';
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
@@ -909,6 +911,13 @@ const exitFullscreen = () => {
 player.isFullscreen = inFullscreen;
 player.requestFullscreen = () => { enterFullscreen(); return Promise.resolve(); };
 player.exitFullscreen = () => { exitFullscreen(); return Promise.resolve(); };
+
+/* 页面下方那个 Fullscreen 按钮：普通状态下用它进全屏。
+   全屏里它是不可见的（bar 不在全屏元素里），退出走 video.js 控制条上
+   那个原生按钮（或 Esc / F），不再另挂一个浮层按钮。 */
+document.getElementById('fs').addEventListener('click', () => {
+  if (inFullscreen()) exitFullscreen(); else enterFullscreen();
+});
 /* 浏览器真实全屏状态变了，通知 video.js 更新图标。
    图标是靠 `.video-js.vjs-fullscreen` 这个类切的（皮肤里 .vjs-fullscreen 才用
    f109 那个「退出全屏」字形），而 video.js 只在它自己把播放器元素全屏时才加这个类，
