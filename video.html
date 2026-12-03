@@ -79,16 +79,15 @@ html.is-list #playerView{display:none;}
   /* 关键：强制 video 退出硬件覆盖层（overlay plane），改走普通合成层。 */
   transform: translateZ(0);
 }
-/* 播放启动遮挡层：首次 play 时 video.poster 被移除、MSE 首帧尚未就绪，
-   中间会黑屏一下（即“播放后不到 1 秒闪一下”的来源）。
-   用同一张海报盖住这段黑屏，首帧就绪后淡出；平时不显示。 */
+/* 播放启动遮挡层：首次 play 时 video.poster 被移除、切到首帧，硬切会闪一下。
+   用同一张海报盖住这一帧，开播后淡出；平时不显示。 */
 .poster-layer{
   position:absolute; left:0; top:0; width:100%; height:100%;
   object-fit:contain; background:#000;
   z-index:3; pointer-events:none;
   opacity:0; transition:opacity .32s ease;
 }
-.poster-layer.show{opacity:1; transition:none;}   /* 遮挡要立即生效，不能淡入，否则黑屏会透出 */
+.poster-layer.show{opacity:1; transition:none;}   /* 遮挡要立即生效，不能淡入，否则会透出底下的首帧 */
 /* 未配置直链时的占位 */
 .empty{
   display:none;
@@ -979,13 +978,19 @@ document.addEventListener('fullscreenchange', () => {
   }
 });
 
-/* 播放启动遮挡：首次 play 时浏览器会移除 video.poster，而 MSE 首帧要 ~250ms 后才就绪，
-   中间会黑屏一下 —— 这就是“播放后不到 1 秒闪一下”、且每个片源都有的来源。
-   首次 play 时用同一张海报盖住这段黑屏，首帧就绪后再淡出。 */
+/* 播放启动遮挡：首次 play 时浏览器移除 video.poster、切到视频首帧，
+   这是一次没有过渡的“海报 -> 首帧”硬切，亮度/内容突变，看起来就是闪一下。
+   首次 play 时先用同一张海报盖住这一帧，视频真正开播后再淡出，把硬切换成淡入淡出。 */
+let shieldTimer = 0;
 const showStartShield = () => {
-  if (!hasPlayed && video.readyState < 2) posterLayer.classList.add('show');
+  if (!hasPlayed) {
+    posterLayer.classList.add('show');
+    clearTimeout(shieldTimer);
+    shieldTimer = setTimeout(hideStartShield, 1200);   // 兜底：防止开播事件缺失导致海报卡住
+  }
 };
 const hideStartShield = () => {
+  clearTimeout(shieldTimer);
   if (posterLayer.classList.contains('show')) posterLayer.classList.remove('show');
 };
 video.addEventListener('loadeddata', hideStartShield);
