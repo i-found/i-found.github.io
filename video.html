@@ -369,7 +369,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
     <span class="tip" id="tip">空格 播放 / 暂停 · ← → 快退 / 快进 · F 全屏</span>
     <button class="btn" id="sub" aria-pressed="true" style="display:none">字幕</button>
     <button class="btn" id="reset">Restart</button>
-    <button class="btn" id="fs" aria-pressed="false">全屏</button>
+    <button class="btn" id="fs" aria-pressed="false">Fullscreen</button>
   </div>
 
 </div>
@@ -832,7 +832,7 @@ const exitFullscreen = () => {
 const syncFsBtn = () => {
   const on = inFullscreen();
   fsBtn.setAttribute('aria-pressed', String(on));
-  fsBtn.textContent = on ? '退出全屏' : '全屏';
+  fsBtn.textContent = on ? 'Exit Fullscreen' : 'Fullscreen';
 };
 fsBtn.addEventListener('click', () => {
   if (inFullscreen()) exitFullscreen(); else enterFullscreen();
