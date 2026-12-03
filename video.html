@@ -79,6 +79,16 @@ html.is-list #playerView{display:none;}
   /* 关键：强制 video 退出硬件覆盖层（overlay plane），改走普通合成层。 */
   transform: translateZ(0);
 }
+/* 播放启动遮挡层：Chrome 在 play 时立刻撤掉原生 poster，而多数影片片头是黑场，
+   于是看到「亮海报 → 全黑」的硬跳（每个片源都会有）。用同一张海报盖住，
+   直到画面真正有内容（亮度检测）再淡出。平时透明，pointer-events 穿透不影响控制条。 */
+.poster-layer{
+  position:absolute; left:0; top:0; width:100%; height:100%;
+  object-fit:contain; background:#000;
+  z-index:3; pointer-events:none;
+  opacity:0; transition:opacity .28s ease;
+}
+.poster-layer.show{opacity:1; transition:none;}   /* 盖上去要立即生效，不能淡入 */
 /* 未配置直链时的占位 */
 .empty{
   display:none;
@@ -383,6 +393,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
+    <img class="poster-layer" id="posterLayer" alt="" aria-hidden="true">
     <div class="cue-layer" id="cueLayer"></div>
     <button class="fs-exit" id="fsExit" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg></button>
     <div class="notice" id="notice"></div>
@@ -519,6 +530,7 @@ const POSTER     = (_CUR && _CUR.poster) || '';
 
 const stage  = document.getElementById('stage');
 const video  = document.getElementById('player');
+const posterLayer = document.getElementById('posterLayer');
 const titleEl= document.getElementById('filmTitle');
 const KEY    = 'movie-progress:' + (MOVIE_SRC || 'draft');
 
@@ -624,7 +636,10 @@ if (IS_LIST) {
   document.getElementById('tip').textContent = '进度、画质、全屏由片源方播放器控制';
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
-  if (POSTER) video.poster = POSTER;
+  if (POSTER) {
+    video.poster = POSTER;          // 未播放时由原生 poster 显示（控制条可见可点）
+    posterLayer.src = POSTER;       // 同一张图，播放启动瞬间接替 poster 挡住黑场
+  }
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const noticeEl = document.getElementById('notice');
@@ -939,6 +954,59 @@ const paintPauseFrame = () => {
   c.style.height = r.h + 'px';
   try { c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); } catch (_) {}
 };
+/* ---------- 播放启动遮挡 ----------
+   Chrome 在 play 时立刻撤掉原生 poster，而多数影片片头是黑场：
+   屏幕会从「亮海报」硬跳到「全黑」，看起来就是点播放后闪一下（每个片源都有）。
+   做法：play 时用同一张海报无缝接替 poster，之后逐帧量画面亮度，
+   等视频真正有内容了再淡出。全程 pointer-events:none，不挡控制条。 */
+const shieldCanvas = document.createElement('canvas');
+shieldCanvas.width = shieldCanvas.height = 32;
+const shieldCtx = shieldCanvas.getContext('2d', { willReadFrequently: true });
+
+/* 当前画面平均亮度(0~255)；读不到（尚无帧）返回 -1 */
+const frameLum = () => {
+  try {
+    shieldCtx.drawImage(video, 0, 0, 32, 32);
+    const d = shieldCtx.getImageData(0, 0, 32, 32).data;
+    let s = 0;
+    for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+    return s / (d.length / 4 * 3);
+  } catch (_) {
+    return -1;
+  }
+};
+
+let shieldRaf = 0;
+let shieldDeadline = 0;
+
+const dropStartShield = () => {
+  cancelAnimationFrame(shieldRaf);
+  shieldRaf = 0;
+  posterLayer.classList.remove('show');
+};
+
+const watchStartShield = () => {
+  if (performance.now() > shieldDeadline || video.paused || video.ended) {
+    dropStartShield();
+    return;
+  }
+  if (frameLum() > 12) {           // 画面已经有内容，淡出海报
+    dropStartShield();
+    return;
+  }
+  shieldRaf = requestAnimationFrame(watchStartShield);
+};
+
+const armStartShield = () => {
+  if (!POSTER) return;
+  if (video.currentTime > 0.15) return;   // 续播本身就有画面
+  if (frameLum() > 12) return;            // 已经有画面，不必遮挡
+  posterLayer.classList.add('show');      // 与刚被撤掉的原生 poster 是同一张图，无缝
+  shieldDeadline = performance.now() + 2500;   // 兜底：最多挡 2.5 秒（片头长黑场时也要放行）
+  cancelAnimationFrame(shieldRaf);
+  shieldRaf = requestAnimationFrame(watchStartShield);
+};
+
 /* 视频是否真正播放过：没播放过时 video 显示的是 poster（海报），
    此刻 drawImage 只能拿到黑场/首帧，盖上去反而把海报变成黑屏，
    点播放时还会出现“海报一闪”的跳变。所以只在播放过后才启用覆盖层。 */
@@ -963,11 +1031,15 @@ document.addEventListener('fullscreenchange', () => {
     syncPauseFrame();
   }
 });
-video.addEventListener('play', () => { hasPlayed = true; showFsExit(true); syncPauseFrame(); });
+video.addEventListener('play', () => {
+  hasPlayed = true; showFsExit(true); syncPauseFrame();
+  armStartShield();
+});
 video.addEventListener('pause', () => {
   clearTimeout(idleTimer);
   if (inFullscreen()) fsExitBtn.classList.add('is-on');
   syncPauseFrame();
+  dropStartShield();
 });
 video.addEventListener('seeked', syncPauseFrame);
 window.addEventListener('resize', syncPauseFrame);
