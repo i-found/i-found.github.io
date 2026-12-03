@@ -267,14 +267,14 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   border-radius:14px;overflow:hidden;
   background:rgba(255,255,255,.03);
   border:1px solid var(--line);
-  /* 照兴趣页 .portfolio-item：all 0.5s ease-out，悬停 scale(1.1) */
+  /* 照兴趣页 .portfolio-item：all 0.5s ease-out；放大收敛到 1.055，避免挤压邻卡 */
   transition:all .5s ease-out;
 }
 .movie-card:hover{z-index:9;}
 .movie-card:hover .mc-inner{
-  transform:scale(1.1);
+  transform:scale(1.055);
   border-color:rgba(232,192,125,.42);
-  box-shadow:0 20px 46px -22px rgba(0,0,0,.95);
+  box-shadow:0 16px 36px -20px rgba(0,0,0,.9);
 }
 /* 分类切换的动画全部交给 isotope，这里不再写 transform/opacity 过渡 */
 .movie-card.isotope-hidden{pointer-events:none;}
