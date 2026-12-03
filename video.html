@@ -208,7 +208,7 @@ video::cue{
   opacity:0; pointer-events:none;
   transition:background .15s ease, opacity .2s ease;
 }
-.fs-exit:hover{background:rgba(255,255,255,.16);}
+.fs-exit:hover{background:rgba(255,255,255,.09);}   /* 对齐原生 ⋮ 的悬停底色（黑底上约 rgb(22,23,25)） */
 .fs-exit svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .stage:fullscreen .fs-exit{display:inline-flex;}
 .stage:fullscreen .fs-exit.is-on{opacity:1;pointer-events:auto;}
@@ -886,10 +886,17 @@ const showFsExit = (startTimer = true) => {
   if (startTimer) {
     idleTimer = setTimeout(() => {
       if (video.paused) return;               // 暂停时原生控制条常驻，这里也保持
+      if (fsExitBtn.matches(':hover')) return; // 鼠标就停在自己身上，像 ⋮ 一样不消失
       fsExitBtn.classList.remove('is-on');
     }, 2500);
   }
 };
+/* 悬停在按钮上时常驻；移开后再重新计 2.5s */
+fsExitBtn.addEventListener('mouseenter', () => {
+  clearTimeout(idleTimer);
+  if (inFullscreen()) fsExitBtn.classList.add('is-on');
+});
+fsExitBtn.addEventListener('mouseleave', () => showFsExit(true));
 ['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
   document.addEventListener(ev, () => showFsExit(true), { passive: true });
 });
