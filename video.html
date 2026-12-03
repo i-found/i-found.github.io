@@ -200,18 +200,7 @@ video::cue{
    字幕随即退回浏览器默认样式。统一用下方 Fullscreen 按钮 + 全屏右上角的 Exit */
 video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 
-/* 全屏时右上角的退出按钮：不必再把鼠标滑到屏幕顶部等系统提示 */
-.fs-exit{
-  display:none; position:fixed; top:18px; right:18px; z-index:9;
-  appearance:none; font:inherit; font-size:13px;
-  padding:8px 16px; border-radius:999px; cursor:pointer;
-  color:#ecebe6; background:rgba(20,24,29,.72);
-  border:1px solid rgba(255,255,255,.26);
-  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
-  transition:background .2s,border-color .2s,color .2s;
-}
-.fs-exit:hover{background:var(--accent);border-color:transparent;color:#14181d;}
-.stage:fullscreen .fs-exit{display:inline-block;}
+
 
 
 /* ===== 片单（无 ?id= 时的首页） ===== */
@@ -371,7 +360,6 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
     <div class="cue-layer" id="cueLayer"></div>
-    <button class="fs-exit" id="fsExit" type="button">Exit Fullscreen</button>
     <div class="notice" id="notice"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
     <div class="empty">
@@ -384,7 +372,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
     <span class="tip" id="tip">空格 播放 / 暂停 · ← → 快退 / 快进 · F 全屏</span>
     <button class="btn" id="sub" aria-pressed="true" style="display:none">Subtitle</button>
     <button class="btn" id="reset">Restart</button>
-    <button class="btn" id="fs" aria-pressed="false">Fullscreen</button>
+    <button class="btn" id="fs">Fullscreen</button>
   </div>
 
 </div>
@@ -697,19 +685,25 @@ if (IS_LIST) {
     // 双轨显示：普通状态用自绘层（位置、字距完全可控），
     // 全屏状态切到原生 <track>（浏览器自己渲染，任何全屏方式都保证可见）。
     // 原生 track 的字体可以用 ::cue 指定，但位置和字距改不了，所以只在全屏时启用。
-    tr = document.createElement('track');
-    tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
-    tr.src = SUBTITLE;              // 不加 default，否则系统播放器会自己把字幕打开
-    video.appendChild(tr);
-    if (tr.track) tr.track.mode = 'hidden';
+    /* 桌面端不挂原生 <track>：只要视频上有轨道，Chrome 的 ⋮ 菜单就会多出
+       「字幕」一项（和自己的 Subtitle 按钮重复）。只有 iOS 的系统播放器
+       无法渲染自绘层，才需要这条原生轨道兜底。 */
+    const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-    // 字幕始终用自绘层：位置、字号、字距、字体（汉仪中圆简）完全可控。
-    // 原生 <track> 仅作为 iOS 系统播放器的兜底，Web 端一律关闭。
-    const syncSubMode = () => {
-      /* 原生 <track> 全程保持 hidden：一旦 showing，浏览器会用默认样式画字幕，
-         原生控制条的「字幕」菜单也会冒出来，和下面自己的 Subtitle 按钮打架。
-         全屏走 stage，自绘层跟着进全屏，所以不需要原生轨道兜底。 */
+    if (IS_IOS) {
+      tr = document.createElement('track');
+      tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
+      tr.src = SUBTITLE;            // 不加 default，否则系统播放器会自己把字幕打开
+      video.appendChild(tr);
       if (tr.track) tr.track.mode = 'hidden';
+    }
+
+    // 字幕始终用自绘层：位置、字号、字距、字体（汉仪中圆简）完全可控
+    const syncSubMode = () => {
+      if (tr && tr.track) {
+        tr.track.mode = (video.webkitDisplayingFullscreen && cueOn) ? 'showing' : 'hidden';
+      }
       cueLayer.style.display = '';
     };
     syncSubMode();
@@ -833,7 +827,7 @@ document.getElementById('reset').addEventListener('click', () => {
 });
 
 // 全屏：走 stage —— 自绘字幕层才能一起进全屏，字幕样式不会被浏览器默认样式顶掉，
-// 原生「字幕」菜单也不会冒出来。退出：右上角 Exit 按钮 / Esc / F 键。
+// 原生「字幕」菜单也不会冒出来。退出用 Esc / F 键。
 // iPhone 只支持 video 元素原生全屏，走 webkitEnterFullscreen。
 const fsBtn = document.getElementById('fs');
 const inFullscreen = () => !!(
@@ -849,27 +843,16 @@ const exitFullscreen = () => {
   if (document.webkitExitFullscreen) return document.webkitExitFullscreen.call(document);
   if (video.webkitExitFullscreen) return video.webkitExitFullscreen();     // iPhone / iPad Safari
 };
-const syncFsBtn = () => {
-  /* 文案固定 Fullscreen，状态只靠背景色（.btn[aria-pressed="true"] 变金色）表达 */
-  fsBtn.setAttribute('aria-pressed', String(inFullscreen()));
-};
+/* 和 Restart 一样是纯动作按钮：点一下切换全屏，不做任何状态装饰 */
 fsBtn.addEventListener('click', () => {
   if (inFullscreen()) exitFullscreen(); else enterFullscreen();
 });
-/* 全屏里右上角的退出按钮 */
-const fsExitBtn = document.getElementById('fsExit');
-if (fsExitBtn) fsExitBtn.addEventListener('click', exitFullscreen);
 
 /* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”，
    表现就是按空格跳成了全屏 */
-document.querySelectorAll('.bar .btn, #fsExit').forEach((el) => {
+document.querySelectorAll('.bar .btn').forEach((el) => {
   el.addEventListener('click', () => el.blur());
 });
-
-document.addEventListener('fullscreenchange', syncFsBtn);
-document.addEventListener('webkitfullscreenchange', syncFsBtn);
-video.addEventListener('webkitbeginfullscreen', syncFsBtn);
-video.addEventListener('webkitendfullscreen', syncFsBtn);
 
 // 键盘
 document.addEventListener('keydown', (e) => {
