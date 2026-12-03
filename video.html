@@ -830,9 +830,8 @@ const exitFullscreen = () => {
   if (video.webkitExitFullscreen) return video.webkitExitFullscreen();     // iPhone / iPad Safari
 };
 const syncFsBtn = () => {
-  const on = inFullscreen();
-  fsBtn.setAttribute('aria-pressed', String(on));
-  fsBtn.textContent = on ? 'Exit Fullscreen' : 'Fullscreen';
+  /* 文案固定 Fullscreen，状态只靠背景色（.btn[aria-pressed="true"] 变金色）表达 */
+  fsBtn.setAttribute('aria-pressed', String(inFullscreen()));
 };
 fsBtn.addEventListener('click', () => {
   if (inFullscreen()) exitFullscreen(); else enterFullscreen();
