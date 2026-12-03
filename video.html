@@ -79,6 +79,16 @@ html.is-list #playerView{display:none;}
   /* 关键：强制 video 退出硬件覆盖层（overlay plane），改走普通合成层。 */
   transform: translateZ(0);
 }
+/* 播放启动遮挡层：首次 play 时 video.poster 被移除、MSE 首帧尚未就绪，
+   中间会黑屏一下（即“播放后不到 1 秒闪一下”的来源）。
+   用同一张海报盖住这段黑屏，首帧就绪后淡出；平时不显示。 */
+.poster-layer{
+  position:absolute; left:0; top:0; width:100%; height:100%;
+  object-fit:contain; background:#000;
+  z-index:3; pointer-events:none;
+  opacity:0; transition:opacity .32s ease;
+}
+.poster-layer.show{opacity:1; transition:none;}   /* 遮挡要立即生效，不能淡入，否则黑屏会透出 */
 /* 未配置直链时的占位 */
 .empty{
   display:none;
@@ -383,6 +393,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
 
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
+    <img class="poster-layer" id="posterLayer" alt="" aria-hidden="true">
     <div class="cue-layer" id="cueLayer"></div>
     <button class="fs-exit" id="fsExit" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg></button>
     <div class="notice" id="notice"></div>
@@ -519,6 +530,7 @@ const POSTER     = (_CUR && _CUR.poster) || '';
 
 const stage  = document.getElementById('stage');
 const video  = document.getElementById('player');
+const posterLayer = document.getElementById('posterLayer');
 const titleEl= document.getElementById('filmTitle');
 const KEY    = 'movie-progress:' + (MOVIE_SRC || 'draft');
 
@@ -624,7 +636,10 @@ if (IS_LIST) {
   document.getElementById('tip').textContent = '进度、画质、全屏由片源方播放器控制';
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
-  if (POSTER) video.poster = POSTER;
+  if (POSTER) {
+    video.poster = POSTER;        // 原生海报：未播放时显示，控制条可见可点
+    posterLayer.src = POSTER;     // 同一张图，播放启动瞬间短暂遮挡黑屏中间态
+  }
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const noticeEl = document.getElementById('notice');
@@ -963,7 +978,23 @@ document.addEventListener('fullscreenchange', () => {
     syncPauseFrame();
   }
 });
-video.addEventListener('play', () => { hasPlayed = true; showFsExit(true); syncPauseFrame(); });
+
+/* 播放启动遮挡：首次 play 时浏览器会移除 video.poster，而 MSE 首帧要 ~250ms 后才就绪，
+   中间会黑屏一下 —— 这就是“播放后不到 1 秒闪一下”、且每个片源都有的来源。
+   首次 play 时用同一张海报盖住这段黑屏，首帧就绪后再淡出。 */
+const showStartShield = () => {
+  if (!hasPlayed && video.readyState < 2) posterLayer.classList.add('show');
+};
+const hideStartShield = () => {
+  if (posterLayer.classList.contains('show')) posterLayer.classList.remove('show');
+};
+video.addEventListener('loadeddata', hideStartShield);
+video.addEventListener('playing', hideStartShield);
+
+video.addEventListener('play', () => {
+  showStartShield();
+  hasPlayed = true; showFsExit(true); syncPauseFrame();
+});
 video.addEventListener('pause', () => {
   clearTimeout(idleTimer);
   if (inFullscreen()) fsExitBtn.classList.add('is-on');
