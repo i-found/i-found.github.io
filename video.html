@@ -985,13 +985,17 @@ let shieldTimer = 0;
 const showStartShield = () => {
   if (!hasPlayed) {
     posterLayer.classList.add('show');
+    void posterLayer.offsetWidth;   // 强制样式计算，让 opacity:1 立即生效
     clearTimeout(shieldTimer);
     shieldTimer = setTimeout(hideStartShield, 1200);   // 兜底：防止开播事件缺失导致海报卡住
   }
 };
 const hideStartShield = () => {
   clearTimeout(shieldTimer);
-  if (posterLayer.classList.contains('show')) posterLayer.classList.remove('show');
+  if (!posterLayer.classList.contains('show')) return;
+  // 延后一帧再移除，确保上面 opacity:1 已渲染，过渡（淡出）才能真正发生；
+  // 否则 show 与 hide 落在同一帧，浏览器看不到中间态，海报会直接消失。
+  requestAnimationFrame(() => posterLayer.classList.remove('show'));
 };
 video.addEventListener('loadeddata', hideStartShield);
 video.addEventListener('playing', hideStartShield);
