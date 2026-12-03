@@ -12,6 +12,12 @@
 /* 首帧就决定显示哪个视图：不然刷新时会先闪一眼另一个页面的内容
    （播放页闪出「片名 / 还没有配置片源」，列表页闪出空白） */
 document.documentElement.classList.add(/[?&]id=/.test(location.search) ? 'is-player' : 'is-list');
+/* 只有播放页才引入 video.js；片单页不下载这 730KB。
+   用 document.write 保证它是解析期同步脚本，后面的内联脚本一定拿得到 window.videojs。 */
+if (document.documentElement.classList.contains('is-player') || /[?&]src=/.test(location.search)) {
+  document.write('<link rel="stylesheet" href="./vendor/videojs/video-js.min.css">');
+  document.write('<script src="./vendor/videojs/video.min.js"><\/script>');
+}
 </script>
 <style>
 /* ===== 只需要改这三行：把直链填进 MOVIE_SRC ===== */
@@ -65,33 +71,44 @@ html.is-list #playerView{display:none;}
 /* 播放器 */
 .stage{
   position:relative;
+  aspect-ratio:16/9;          /* 播放器是 div 了，比例得由容器给 */
   border-radius:16px;
   overflow:hidden;
   background:#000;
   box-shadow:0 24px 60px -24px rgba(0,0,0,.9), 0 0 0 1px var(--line);
 }
-.stage video{
-  display:block;width:100%;height:auto;
-  aspect-ratio:16/9;
-  object-fit:contain;        /* 片源比 16:9 略高时留极窄黑边，不拉伸画面 */
+/* video.js 播放器铺满 .stage；封面、控制条、倍速、画质全由它自己管 */
+.stage > .video-js{
+  position:absolute; left:0; top:0;
+  width:100%; height:100%;
   background:#000;
-  outline:none;
-  /* 关键：强制 video 退出硬件覆盖层（overlay plane），改走普通合成层。 */
-  transform: translateZ(0);
 }
-/* 封面层：页面上唯一的封面。
-   不使用原生 poster —— 它在 play 时会被 Chrome 立刻撤掉，和这层形成
-   「poster(contain) → 本层(cover) → 视频帧」两次跳变，就是那两下闪。
-   这里 object-fit 与 video 完全一致，出现/消失都不会有取景变化。 */
+/* 片源比 16:9 略高/略宽时留极窄黑边，不拉伸画面 */
+/* translateZ 那条不是装饰：播放中的 <video> 会被 Chrome 提到硬件覆盖层（overlay plane），
+   绘制在所有网页内容之上，封面和自绘字幕都会被它盖住（表现为字幕时有时无、封面压不住黑场）。
+   加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。 */
+.stage .vjs-tech{
+  object-fit:contain;
+  transform: translateZ(0);
+  z-index:0;
+}
+/* 封面层：播放开始后接管，整页唯一"在画面上"的封面。
+   为什么不用 video.js 内置封面撑过片头：它和 <video> 同在播放器里，播放中会被
+   Chrome 提到硬件覆盖层的画面整个盖住（实测 poster 元素 display 正常却一个像素不显示），
+   外面这层才压得住。object-fit 与画面一致，切换时不会出现取景跳变。 */
 .poster-layer{
   position:absolute; left:0; top:0; width:100%; height:100%;
-  object-fit:contain; background:#000;
+  object-fit:contain; background:transparent;
   z-index:3; pointer-events:none;
-  opacity:0; transition:none;
+  opacity:0;
 }
-.poster-layer.show{opacity:1;}
-/* 画面真正出来后再淡出，淡出期间底层已经是同一场景的画面，不会露出黑 */
-.poster-layer.show.fade{opacity:0; transition:opacity .26s ease;}
+.poster-layer.on{ opacity:1; }                   /* 开播瞬间接管，此时 video.js 封面正在消失 */
+/* 画面真正出现后再淡出 0.45s：底层已经是同一场景的画面，不会露出黑 */
+.poster-layer.hide{ opacity:0; transition:opacity .45s ease; }
+/* 播放前：画面 < video.js 封面 < 大播放按钮/控制条 */
+.stage .vjs-poster{ z-index:1; }
+.stage .vjs-big-play-button,
+.stage .vjs-control-bar{ z-index:2; }
 /* 未配置直链时的占位 */
 .empty{
   display:none;
@@ -105,12 +122,12 @@ html.is-list #playerView{display:none;}
   color:var(--dim);
 }
 .stage.pending .empty{display:flex;}
-.stage.pending video{display:none;}
+.stage.pending > .video-js{display:none;}
 
 /* 外部嵌入（Google Drive / YouTube / B站） */
 .embed{display:none;width:100%;aspect-ratio:16/9;background:#000;}
 .embed iframe{display:block;width:100%;height:100%;border:0;}
-.stage.embed-mode video,
+.stage.embed-mode > .video-js,
 .stage.embed-mode .empty{display:none;}
 .stage.embed-mode .embed{display:block;}
 /* 竖屏片源（手机直拍那种），按 9:16 收窄，避免两边拖着一整块大黑底 */
@@ -206,9 +223,10 @@ video::cue{
   width:100vw; height:100vh; border-radius:0; background:#000;
   display:flex; align-items:center; justify-content:center;
 }
-.stage:fullscreen video{
-  width:100%; height:100%; aspect-ratio:auto; object-fit:contain;
+.stage:fullscreen > .video-js{
+  width:100%; height:100%;
 }
+.stage:fullscreen .vjs-tech{ object-fit:contain; }
 /* 全屏时的退出按钮：做成原生控制条那种纯图标样式，与音量/⋮ 同一行、在音量左侧 */
 .fs-exit{
   display:none; position:fixed; right:46px; bottom:32px; z-index:9;
@@ -226,16 +244,7 @@ video::cue{
 .stage:fullscreen .fs-exit{display:inline-flex;}
 .stage:fullscreen .fs-exit.is-on{opacity:1;pointer-events:auto;}
 
-/* 原生控件里的全屏按钮藏掉：它在 stage 全屏里再点会切成 video 全屏，
-   字幕随即退回浏览器默认样式 */
-video::-webkit-media-controls-fullscreen-button{ display:none !important; }
-
-/* 只在全屏里藏音量图标：它的滑块弹层会盖住右下角自己的全屏按钮，两者重叠谁都点不准。
-   非全屏不藏 —— 音量照常可用，也不会留下一个空壳弹层。
-   注意：滑块弹层本身在 closed shadow DOM 里，没有任何伪元素能去掉它，
-   所以全屏里鼠标划过原音量位置仍会闪出一个空的深色胶囊，但它在我们的按钮之下，
-   不影响点击（按钮 z-index 更高）。 */
-.stage:fullscreen video::-webkit-media-controls-mute-button{ display:none !important; }
+/* 原生控件已由 video.js 接管，之前为了藏浏览器控件写的伪元素规则全部不再需要 */
 
 
 
@@ -395,7 +404,7 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   </div>
 
   <div class="stage pending" id="stage">
-    <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
+    <video id="player" class="video-js vjs-default-skin vjs-big-play-centered" playsinline preload="auto" crossorigin="anonymous"></video>
     <img class="poster-layer" id="posterLayer" alt="" aria-hidden="true">
     <div class="cue-layer" id="cueLayer"></div>
     <button class="fs-exit" id="fsExit" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg></button>
@@ -532,8 +541,10 @@ const POSTER     = (_CUR && _CUR.poster) || '';
 /* ========================================================== */
 
 const stage  = document.getElementById('stage');
+/* video.js 直接接管这个已有的 <video> 元素（它会包一层 .video-js 容器），
+   元素本身不变，所以 hls.js 仍然挂同一个 tech 上 */
 const video  = document.getElementById('player');
-const posterLayer = document.getElementById('posterLayer');
+let player = null;
 const titleEl= document.getElementById('filmTitle');
 const KEY    = 'movie-progress:' + (MOVIE_SRC || 'draft');
 
@@ -639,11 +650,72 @@ if (IS_LIST) {
   document.getElementById('tip').textContent = '进度、画质、全屏由片源方播放器控制';
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
+
+  /* ---------- video.js：控制条、封面、全屏、音量全交给它 ----------
+     video.js 会把这个已经存在的 <video> 包进 .video-js 容器，
+     元素本身不变，所以下面 hls.js 依旧挂同一个 tech。 */
+  player = window.videojs('player', {
+    controls: true,
+    preload: 'auto',
+    fill: true,
+    poster: POSTER || undefined,     // 播放前由它显示；开播瞬间交给下面那层接管
+    playsinline: true,
+    bigPlayButton: true,
+    controlBar: {
+      fullscreenToggle: false,        // 全屏走 stage，自绘字幕层才能一起进全屏
+      pictureInPictureToggle: false,
+      remainingTimeDisplay: false
+    }
+  });
+  window.__player = player;
+
+  /* ---------- 片头守卫 ----------
+     实测片源前 0.5~0.6 秒是纯黑帧（帧亮度 0），而 video.js 一开播就把封面撤掉，
+     于是看到「亮封面 → 全黑 → 出画」的硬跳，也就是那下闪。
+     做法：开播瞬间用同图同尺寸的外层封面接管，等画面真正有内容了再淡出。
+     只在第一次开播时处理，之后暂停/续播画面本来就在。 */
+  const frameLum = () => {
+    try {
+      const c = frameLum.canvas || (frameLum.canvas = document.createElement('canvas'));
+      c.width = 64; c.height = 36;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(video, 0, 0, 64, 36);
+      const d = g.getImageData(0, 0, 64, 36).data;
+      let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      return s / (64 * 36);
+    } catch (_) {
+      return 999;      // 读不到（跨域污染等）就别挡着，直接放行
+    }
+  };
+  const posterLayer = document.getElementById('posterLayer');
+  let posterGuardDone = false;
+  const releasePoster = () => {
+    posterGuardDone = true;
+    posterLayer.classList.add('hide');           // 0.45s 淡出，底层已经是同一场景的画面
+    setTimeout(() => { posterLayer.hidden = true; }, 600);
+  };
+  const holdPosterUntilPicture = () => {
+    if (posterGuardDone || !POSTER) return;
+    if (!posterLayer.classList.contains('on')) {
+      posterLayer.hidden = false;
+      posterLayer.classList.add('on');           // 与 video.js 那张同图同尺寸，接得无缝
+    }
+    const deadline = performance.now() + 4000;   // 兜底：片头再长也不能一直挡着
+    const watch = () => {
+      if (posterGuardDone) return;
+      if (video.paused || video.ended || performance.now() > deadline) { releasePoster(); return; }
+      if (frameLum() > 12) { releasePoster(); return; }   // 已经有画面内容
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  };
   if (POSTER) {
-    // 只用自己的封面层，不设 video.poster：避免 play 时原生 poster 被撤掉造成跳变
     posterLayer.src = POSTER;
-    posterLayer.classList.add('show');
+    player.on('play', holdPosterUntilPicture);
+    player.on('playing', holdPosterUntilPicture);
   }
+
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const noticeEl = document.getElementById('notice');
@@ -712,7 +784,7 @@ if (IS_LIST) {
     build();
   } else {
     // Safari / iOS 原生支持 HLS；mp4 直链走这里
-    video.src = MOVIE_SRC;
+    player.src({ src: MOVIE_SRC, type: isHls ? 'application/x-mpegURL' : 'video/mp4' });
   }
   if (SUBTITLE) {
     const cueLayer = document.getElementById('cueLayer');
@@ -919,140 +991,19 @@ fsExitBtn.addEventListener('mouseleave', () => showFsExit(true));
 ['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
   document.addEventListener(ev, () => showFsExit(true), { passive: true });
 });
-/* ============================================================
-   暂停帧覆盖层：
-   Chrome 在「全屏 + 暂停」状态下，进入全屏几秒后会把暂停帧按旧尺寸重绘（画面被压扁），
-   而且任何一次性的 seek / 播放 / 合成抖动都只是短暂纠正，几秒后又会复发。
-   这里改为不再依赖浏览器对 video 元素的画面渲染：暂停时用 canvas 把当前解码帧
-   按正确比例重画并盖住 video 的显示区，画面几何完全由我们控制，永不失真。
-   ============================================================ */
-let pauseFrame = null;
-const ensurePauseFrame = () => {
-  if (pauseFrame) return pauseFrame;
-  pauseFrame = document.createElement('canvas');
-  pauseFrame.style.cssText =
-    'position:absolute; left:0; top:0; display:none; pointer-events:none;';
-  video.insertAdjacentElement('afterend', pauseFrame);   // 插在 video 之后、字幕层之前
-  return pauseFrame;
-};
-/* 按 videoWidth/videoHeight 算出画面在容器内的精确矩形（等价于 object-fit:contain） */
-const frameRect = () => {
-  const cw = stage.clientWidth, ch = stage.clientHeight;
-  const vw = video.videoWidth, vh = video.videoHeight;
-  if (!cw || !ch || !vw || !vh) return null;
-  const ar = vw / vh;
-  let w = cw, h = cw / ar;
-  if (h > ch) { h = ch; w = ch * ar; }
-  return { x: (cw - w) / 2, y: (ch - h) / 2, w, h };
-};
-const paintPauseFrame = () => {
-  const c = ensurePauseFrame();
-  const r = frameRect();
-  if (!r) return;
-  const dpr = window.devicePixelRatio || 1;
-  c.width  = Math.max(1, Math.round(r.w * dpr));
-  c.height = Math.max(1, Math.round(r.h * dpr));
-  c.style.left   = r.x + 'px';
-  c.style.top    = r.y + 'px';
-  c.style.width  = r.w + 'px';
-  c.style.height = r.h + 'px';
-  try { c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); } catch (_) {}
-};
-/* ---------- 播放启动遮挡 ----------
-   Chrome 在 play 时立刻撤掉原生 poster，而多数影片片头是黑场：
-   屏幕会从「亮海报」硬跳到「全黑」，看起来就是点播放后闪一下（每个片源都有）。
-   做法：play 时用同一张海报无缝接替 poster，之后逐帧量画面亮度，
-   等视频真正有内容了再淡出。全程 pointer-events:none，不挡控制条。 */
-const shieldCanvas = document.createElement('canvas');
-shieldCanvas.width = shieldCanvas.height = 32;
-const shieldCtx = shieldCanvas.getContext('2d', { willReadFrequently: true });
-
-/* 当前画面平均亮度(0~255)；读不到（尚无帧）返回 -1 */
-const frameLum = () => {
-  try {
-    shieldCtx.drawImage(video, 0, 0, 32, 32);
-    const d = shieldCtx.getImageData(0, 0, 32, 32).data;
-    let s = 0;
-    for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
-    return s / (d.length / 4 * 3);
-  } catch (_) {
-    return -1;
-  }
-};
-
-let shieldRaf = 0;
-let shieldDeadline = 0;
-let shieldFadeTimer = 0;
-
-/* 画面真正出现后，把封面在 0.26s 内淡出。
-   此时底层 video 已经是同一场景的画面，淡出不会露出黑，也没有取景变化。 */
-const dropStartShield = () => {
-  cancelAnimationFrame(shieldRaf);
-  shieldRaf = 0;
-  if (!posterLayer.classList.contains('show')) return;
-  posterLayer.classList.add('fade');
-  clearTimeout(shieldFadeTimer);
-  shieldFadeTimer = setTimeout(() => posterLayer.classList.remove('show', 'fade'), 340);
-};
-
-const watchStartShield = () => {
-  if (performance.now() > shieldDeadline || video.paused || video.ended) {
-    dropStartShield();
-    return;
-  }
-  if (frameLum() > 12) {           // 画面已经有内容，淡出封面
-    dropStartShield();
-    return;
-  }
-  shieldRaf = requestAnimationFrame(watchStartShield);
-};
-
-const armStartShield = () => {
-  if (!POSTER) return;
-  if (!posterLayer.classList.contains('show')) return;  // 封面已淡出过，后续播放不再处理
-  posterLayer.classList.remove('fade');
-  posterLayer.classList.add('show');
-  shieldDeadline = performance.now() + 2200;   // 兜底：片头长黑场时也要放行
-  cancelAnimationFrame(shieldRaf);
-  shieldRaf = requestAnimationFrame(watchStartShield);
-};
-
-/* 视频是否真正播放过：没播放过时 video 显示的是 poster（海报），
-   此刻 drawImage 只能拿到黑场/首帧，盖上去反而把海报变成黑屏，
-   点播放时还会出现“海报一闪”的跳变。所以只在播放过后才启用覆盖层。 */
-let hasPlayed = false;
-const syncPauseFrame = () => {
-  const c = ensurePauseFrame();
-  if (inFullscreen() && video.paused && hasPlayed && video.readyState >= 2) {
-    paintPauseFrame();
-    c.style.display = 'block';
-  } else {
-    c.style.display = 'none';
-  }
-};
-
 document.addEventListener('fullscreenchange', () => {
   if (inFullscreen()) {
     showFsExit(false);
-    setTimeout(syncPauseFrame, 120);        // 等全屏布局稳定后再覆盖
   } else {
     clearTimeout(idleTimer);
     fsExitBtn.classList.remove('is-on');
-    syncPauseFrame();
   }
 });
-video.addEventListener('play', () => {
-  hasPlayed = true; showFsExit(true); syncPauseFrame();
-  armStartShield();
-});
+video.addEventListener('play', () => showFsExit(true));
 video.addEventListener('pause', () => {
   clearTimeout(idleTimer);
   if (inFullscreen()) fsExitBtn.classList.add('is-on');
-  syncPauseFrame();
-  dropStartShield();
 });
-video.addEventListener('seeked', syncPauseFrame);
-window.addEventListener('resize', syncPauseFrame);
 
 /* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”，
    表现就是按空格跳成了全屏 */
