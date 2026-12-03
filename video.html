@@ -214,22 +214,10 @@ video::cue{
   width:100%; height:100%;
 }
 .stage:fullscreen .vjs-tech{ object-fit:contain; }
-/* 全屏时的退出按钮：做成原生控制条那种纯图标样式，与音量/⋮ 同一行、在音量左侧 */
-.fs-exit{
-  display:none; position:fixed; right:46px; bottom:32px; z-index:9;
-  width:32px; height:32px; padding:0; margin:0;
-  appearance:none; border:0; border-radius:50%;
-  background:transparent; color:rgba(255,255,255,.92);
-  cursor:pointer; line-height:0;
-  align-items:center; justify-content:center;
-  /* 显隐跟随原生控制条：默认透明，.is-on 时淡入 */
-  opacity:0; pointer-events:none;
-  transition:background .15s ease, opacity .2s ease;
-}
-.fs-exit:hover{background:rgba(255,255,255,.09);}   /* 对齐原生 ⋮ 的悬停底色（黑底上约 rgb(22,23,25)） */
-.fs-exit svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
-.stage:fullscreen .fs-exit{display:inline-flex;}
-.stage:fullscreen .fs-exit.is-on{opacity:1;pointer-events:auto;}
+/* video.js 默认要「播过之后」才显示控制条。这里开播前也显示，
+   和官网播放器一样：一进来就能看到音量/进度/全屏，而不是只有一个大按钮。
+   只覆盖未开播状态，播起来之后仍走它自己的自动隐藏逻辑。 */
+.stage .video-js:not(.vjs-has-started) .vjs-control-bar{ display:flex; }
 
 /* 原生控件已由 video.js 接管，之前为了藏浏览器控件写的伪元素规则全部不再需要 */
 
@@ -393,7 +381,6 @@ video::cue{
   <div class="stage pending" id="stage">
     <video id="player" class="video-js vjs-default-skin vjs-big-play-centered" playsinline preload="auto" crossorigin="anonymous"></video>
     <div class="cue-layer" id="cueLayer"></div>
-    <button class="fs-exit" id="fsExit" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></svg></button>
     <div class="notice" id="notice"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
     <div class="empty">
@@ -406,7 +393,6 @@ video::cue{
     <span class="tip" id="tip">空格 播放 / 暂停 · ← → 快退 / 快进 · F 全屏</span>
     <button class="btn" id="sub" aria-pressed="true" style="display:none">Subtitle</button>
     <button class="btn" id="reset">Restart</button>
-    <button class="btn" id="fs">Fullscreen</button>
   </div>
 
 </div>
@@ -531,6 +517,12 @@ const stage  = document.getElementById('stage');
 const video  = document.getElementById('player');
 let player = null;
 const titleEl= document.getElementById('filmTitle');
+/* 上次看到哪儿：按片源地址分别记 */
+const KEY = 'movie-progress:' + (MOVIE_SRC || 'draft');
+const savedPosition = () => {
+  const v = parseFloat(localStorage.getItem(KEY) || '0');
+  return isFinite(v) && v > 5 ? v : 0;     // 太靠前就不算了，等于从头
+};
 
 if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
 
@@ -630,7 +622,6 @@ if (IS_LIST) {
     stage.classList.add('portrait');
   }
   document.getElementById('reset').style.display = 'none';
-  document.getElementById('fs').style.display = 'none';
   document.getElementById('tip').textContent = '进度、画质、全屏由片源方播放器控制';
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
@@ -647,12 +638,12 @@ if (IS_LIST) {
     bigPlayButton: true,
     loadingSpinner: false,          // 起播/跳转时那个白色转圈会在画面上闪一下，不要
     controlBar: {
-      fullscreenToggle: false,        // 全屏走 stage，自绘字幕层才能一起进全屏
-      pictureInPictureToggle: false,
-      remainingTimeDisplay: false
+      remainingTimeDisplay: false   // 显示「当前 / 总长」，不显示「剩余」
     }
   });
   window.__player = player;
+  // 皮肤默认把当前时间/总长藏起来，这行才让它们显示出来
+  player.addClass('vjs-normalise-time-controls');
 
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
@@ -678,6 +669,10 @@ if (IS_LIST) {
         backBufferLength: 30,
         enableWorker: true,
         lowLatencyMode: false,
+        /* 续播的关键：让 hls.js 直接从上次的位置开始拉分片，
+           而不是先加载片头、再 seek 过去。
+           seek 会把画面从「片头那帧」跳到「目标那帧」，就是之前看到的那下抖/黑。 */
+        startPosition: savedPosition() || -1,
         // 单个请求自己先多等一会儿，把冷启动耗在 hls 内部而不是重连
         manifestLoadPolicy: {
           default: {
@@ -849,11 +844,38 @@ if (IS_LIST) {
       subBtn.setAttribute('aria-pressed', String(cueOn));
     });
   }
-  /* 一律从头播，不做「记忆进度」。
-     原因：续播要在 loadedmetadata 时把 currentTime 跳到目标位置，hls.js 就得为那个
-     位置重新拉分片；离片头越远，这个空窗越长（实测跳到 3000s 时，点播放后先是
-     约 2 秒全黑才出画）。看起来就是「闪一下黑」。既然从头播也够了，就不做这件事。 */
+  /* ---------- 续播（只允许一次、且必须在开播前完成） ----------
+     startPosition 已经把起播点放到上次的位置，这里只做片段内的微调：
+     目标点本来就在缓冲里，seek 是瞬时的；而且此时还没开播、画面是黑的，
+     所以看不到任何跳变。缓冲里没有就不动它，绝不在开播后补一次 seek。 */
+  const bufferedAt = (t) => {
+    for (let i = 0; i < video.buffered.length; i++) {
+      if (t >= video.buffered.start(i) && t <= video.buffered.end(i)) return true;
+    }
+    return false;
+  };
+  video.addEventListener('loadedmetadata', () => {
+    const saved = savedPosition();
+    const dur = video.duration;
+    if (!saved || !isFinite(dur)) return;
+    if (saved >= dur - 10) { localStorage.removeItem(KEY); return; }   // 上次已经看完了
+    if (Math.abs(video.currentTime - saved) > 0.4 && bufferedAt(saved)) video.currentTime = saved;
+  });
+  // 记进度：播放中每 5 秒写一次，省点写入；暂停 / 离开页面时立刻补一次
+  const saveProgress = () => {
+    if (!video.duration || video.ended) return;
+    localStorage.setItem(KEY, String(video.currentTime));
+  };
+  let lastSave = 0;
+  video.addEventListener('timeupdate', () => {
+    if (Date.now() - lastSave < 5000) return;
+    lastSave = Date.now();
+    saveProgress();
+  });
+  video.addEventListener('pause', saveProgress);
+  window.addEventListener('pagehide', saveProgress);
   video.addEventListener('ended', () => {
+    localStorage.removeItem(KEY);
     if (document.fullscreenElement) document.exitFullscreen();
     else if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen();
   });
@@ -861,14 +883,14 @@ if (IS_LIST) {
 
 // 重头播放
 document.getElementById('reset').addEventListener('click', () => {
+  localStorage.removeItem(KEY);
   video.currentTime = 0;
   video.play().catch(() => {});
 });
 
-// 全屏：走 stage —— 自绘字幕层才能一起进全屏，字幕样式不会被浏览器默认样式顶掉，
-// 原生「字幕」菜单也不会冒出来。退出用 Esc / F 键。
+// 全屏：用 video.js 控制条上那个原生按钮（位置、图标、悬停态都是它的），
+// 但真正全屏的是 .stage —— 自绘字幕层在 stage 里，只全屏播放器会把字幕留在页面外。
 // iPhone 只支持 video 元素原生全屏，走 webkitEnterFullscreen。
-const fsBtn = document.getElementById('fs');
 const inFullscreen = () => !!(
   document.fullscreenElement || document.webkitFullscreenElement || video.webkitDisplayingFullscreen
 );
@@ -882,55 +904,26 @@ const exitFullscreen = () => {
   if (document.webkitExitFullscreen) return document.webkitExitFullscreen.call(document);
   if (video.webkitExitFullscreen) return video.webkitExitFullscreen();     // iPhone / iPad Safari
 };
-/* 和 Restart 一样是纯动作按钮：点一下切换全屏，不做任何状态装饰 */
-fsBtn.addEventListener('click', () => {
-  if (inFullscreen()) exitFullscreen(); else enterFullscreen();
-});
-/* 全屏内右下角的按钮：只是同一功能的入口，点它退出全屏 */
-const fsExitBtn = document.getElementById('fsExit');
-if (fsExitBtn) fsExitBtn.addEventListener('click', exitFullscreen);
-
-/* 显隐节奏对齐原生控制条：鼠标一动就出现，静止 2.5 秒后淡出（原生约 2.5s，之前设 3s 会慢半拍）；
-   暂停时常驻。刚进全屏时原生控制条本来就不隐藏，所以那时也只显示、不启动计时。 */
-let idleTimer;
-const showFsExit = (startTimer = true) => {
-  if (!fsExitBtn || !inFullscreen()) return;
-  fsExitBtn.classList.add('is-on');
-  clearTimeout(idleTimer);
-  if (startTimer) {
-    idleTimer = setTimeout(() => {
-      if (video.paused) return;               // 暂停时原生控制条常驻，这里也保持
-      if (fsExitBtn.matches(':hover')) return; // 鼠标就停在自己身上，像 ⋮ 一样不消失
-      fsExitBtn.classList.remove('is-on');
-    }, 2500);
-  }
+/* 把 video.js 的全屏接口接到 stage 上：控制条按钮点下去调的是
+   player.requestFullscreen()，isFullscreen() 则决定图标和「再点一次是退出」。 */
+player.isFullscreen = inFullscreen;
+player.requestFullscreen = () => { enterFullscreen(); return Promise.resolve(); };
+player.exitFullscreen = () => { exitFullscreen(); return Promise.resolve(); };
+/* 浏览器真实全屏状态变了，通知 video.js 更新图标。
+   图标是靠 `.video-js.vjs-fullscreen` 这个类切的（皮肤里 .vjs-fullscreen 才用
+   f109 那个「退出全屏」字形），而 video.js 只在它自己把播放器元素全屏时才加这个类，
+   我们全屏的是 stage，所以得自己同步。 */
+const syncFullscreenChrome = () => {
+  player.el_.classList.toggle('vjs-fullscreen', inFullscreen());
+  player.trigger('fullscreenchange');
 };
-/* 悬停在按钮上时常驻；移开后再重新计 2.5s */
-fsExitBtn.addEventListener('mouseenter', () => {
-  clearTimeout(idleTimer);
-  if (inFullscreen()) fsExitBtn.classList.add('is-on');
-});
-fsExitBtn.addEventListener('mouseleave', () => showFsExit(true));
-['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
-  document.addEventListener(ev, () => showFsExit(true), { passive: true });
-});
-document.addEventListener('fullscreenchange', () => {
-  if (inFullscreen()) {
-    showFsExit(false);
-  } else {
-    clearTimeout(idleTimer);
-    fsExitBtn.classList.remove('is-on');
-  }
-});
-video.addEventListener('play', () => showFsExit(true));
-video.addEventListener('pause', () => {
-  clearTimeout(idleTimer);
-  if (inFullscreen()) fsExitBtn.classList.add('is-on');
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => {
+  document.addEventListener(ev, syncFullscreenChrome);
 });
 
 /* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”，
    表现就是按空格跳成了全屏 */
-document.querySelectorAll('.bar .btn, .fs-exit').forEach((el) => {
+document.querySelectorAll('.bar .btn').forEach((el) => {
   el.addEventListener('click', () => el.blur());
 });
 
