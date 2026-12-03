@@ -196,8 +196,22 @@ video::cue{
 .stage:fullscreen video{
   width:100%; height:100%; aspect-ratio:auto; object-fit:contain;
 }
-/* 保留原生控件里的全屏按钮：走 video 自身全屏后，控制条会一起进全屏，
-   退出时有现成的图标可点，不必把鼠标滑到屏幕顶部等系统提示 */
+/* 原生控件里的全屏按钮藏掉：它在 stage 全屏里再点会切成 video 全屏，
+   字幕随即退回浏览器默认样式。统一用下方 Fullscreen 按钮 + 全屏右上角的 Exit */
+video::-webkit-media-controls-fullscreen-button{ display:none !important; }
+
+/* 全屏时右上角的退出按钮：不必再把鼠标滑到屏幕顶部等系统提示 */
+.fs-exit{
+  display:none; position:fixed; top:18px; right:18px; z-index:9;
+  appearance:none; font:inherit; font-size:13px;
+  padding:8px 16px; border-radius:999px; cursor:pointer;
+  color:#ecebe6; background:rgba(20,24,29,.72);
+  border:1px solid rgba(255,255,255,.26);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  transition:background .2s,border-color .2s,color .2s;
+}
+.fs-exit:hover{background:var(--accent);border-color:transparent;color:#14181d;}
+.stage:fullscreen .fs-exit{display:inline-block;}
 
 
 /* ===== 片单（无 ?id= 时的首页） ===== */
@@ -357,6 +371,7 @@ video::cue{
   <div class="stage pending" id="stage">
     <video id="player" playsinline preload="metadata" controls crossorigin="anonymous"></video>
     <div class="cue-layer" id="cueLayer"></div>
+    <button class="fs-exit" id="fsExit" type="button">Exit Fullscreen</button>
     <div class="notice" id="notice"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
     <div class="empty">
@@ -691,13 +706,11 @@ if (IS_LIST) {
     // 字幕始终用自绘层：位置、字号、字距、字体（汉仪中圆简）完全可控。
     // 原生 <track> 仅作为 iOS 系统播放器的兜底，Web 端一律关闭。
     const syncSubMode = () => {
-      /* video 自身全屏时，自绘层是 stage 的兄弟节点、不在全屏元素内，看不到；
-         这时改由原生 <track> 渲染（字体样式仍由 video::cue 控制） */
-      const videoFs = document.fullscreenElement === video
-        || document.webkitFullscreenElement === video
-        || !!video.webkitDisplayingFullscreen;
-      if (tr.track) tr.track.mode = (videoFs && cueOn) ? 'showing' : 'hidden';
-      cueLayer.style.display = videoFs ? 'none' : '';
+      /* 原生 <track> 全程保持 hidden：一旦 showing，浏览器会用默认样式画字幕，
+         原生控制条的「字幕」菜单也会冒出来，和下面自己的 Subtitle 按钮打架。
+         全屏走 stage，自绘层跟着进全屏，所以不需要原生轨道兜底。 */
+      if (tr.track) tr.track.mode = 'hidden';
+      cueLayer.style.display = '';
     };
     syncSubMode();
 
@@ -819,17 +832,15 @@ document.getElementById('reset').addEventListener('click', () => {
   video.play().catch(() => {});
 });
 
-// 全屏：优先让 video 元素自己全屏——Chrome 的原生控制条（含全屏/退出图标）
-// 会一起进全屏，退出方便；此时字幕改由原生 <track> 渲染（见 syncSubMode）。
-// stage 全屏只作为兜底，iPhone 走 webkitEnterFullscreen。
+// 全屏：走 stage —— 自绘字幕层才能一起进全屏，字幕样式不会被浏览器默认样式顶掉，
+// 原生「字幕」菜单也不会冒出来。退出：右上角 Exit 按钮 / Esc / F 键。
+// iPhone 只支持 video 元素原生全屏，走 webkitEnterFullscreen。
 const fsBtn = document.getElementById('fs');
 const inFullscreen = () => !!(
   document.fullscreenElement || document.webkitFullscreenElement || video.webkitDisplayingFullscreen
 );
 const enterFullscreen = () => {
-  if (video.requestFullscreen) return video.requestFullscreen();
-  if (video.webkitRequestFullscreen) return video.webkitRequestFullscreen.call(video);
-  if (stage.requestFullscreen) return stage.requestFullscreen();           // 兜底
+  if (stage.requestFullscreen) return stage.requestFullscreen();
   if (stage.webkitRequestFullscreen) return stage.webkitRequestFullscreen.call(stage);
   if (video.webkitEnterFullscreen) return video.webkitEnterFullscreen();   // iPhone / iPad Safari
 };
@@ -845,6 +856,16 @@ const syncFsBtn = () => {
 fsBtn.addEventListener('click', () => {
   if (inFullscreen()) exitFullscreen(); else enterFullscreen();
 });
+/* 全屏里右上角的退出按钮 */
+const fsExitBtn = document.getElementById('fsExit');
+if (fsExitBtn) fsExitBtn.addEventListener('click', exitFullscreen);
+
+/* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”，
+   表现就是按空格跳成了全屏 */
+document.querySelectorAll('.bar .btn, #fsExit').forEach((el) => {
+  el.addEventListener('click', () => el.blur());
+});
+
 document.addEventListener('fullscreenchange', syncFsBtn);
 document.addEventListener('webkitfullscreenchange', syncFsBtn);
 video.addEventListener('webkitbeginfullscreen', syncFsBtn);
@@ -854,7 +875,8 @@ video.addEventListener('webkitendfullscreen', syncFsBtn);
 document.addEventListener('keydown', (e) => {
   if (!video.src) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  if (e.code === 'Space' || e.key === 'k') { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+  if (e.target.tagName === 'BUTTON') e.target.blur();   // 焦点按钮抢走空格
+  if (e.code === 'Space' || e.key === 'k') { e.preventDefault(); e.stopPropagation(); video.paused ? video.play() : video.pause(); }
   if (e.key === 'ArrowRight') { e.preventDefault(); video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); }
   if (e.key === 'ArrowLeft')  { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 5); }
   if (e.key === 'f' || e.key === 'F') {
