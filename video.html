@@ -875,8 +875,8 @@ fsBtn.addEventListener('click', () => {
 const fsExitBtn = document.getElementById('fsExit');
 if (fsExitBtn) fsExitBtn.addEventListener('click', exitFullscreen);
 
-/* 显隐节奏对齐原生控制条：鼠标一动就出现，静止约 3 秒后淡出；暂停时常驻。
-   刚进全屏时原生控制条本来就不隐藏，所以那时也只显示、不启动计时。 */
+/* 显隐节奏对齐原生控制条：鼠标一动就出现，静止 2.5 秒后淡出（原生约 2.5s，之前设 3s 会慢半拍）；
+   暂停时常驻。刚进全屏时原生控制条本来就不隐藏，所以那时也只显示、不启动计时。 */
 let idleTimer;
 const showFsExit = (startTimer = true) => {
   if (!fsExitBtn || !inFullscreen()) return;
@@ -886,7 +886,7 @@ const showFsExit = (startTimer = true) => {
     idleTimer = setTimeout(() => {
       if (video.paused) return;               // 暂停时原生控制条常驻，这里也保持
       fsExitBtn.classList.remove('is-on');
-    }, 3000);
+    }, 2500);
   }
 };
 ['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach((ev) => {
