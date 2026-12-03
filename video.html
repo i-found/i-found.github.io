@@ -277,7 +277,12 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   display:flex;align-items:center;justify-content:center;
   background:linear-gradient(135deg,#222932 0%,#12161b 55%,#0a0c0f 100%);
 }
-.movie-poster img{display:block;width:100%;height:100%;object-fit:cover;}
+.movie-poster img{
+  display:block;width:100%;height:100%;object-fit:cover;
+  transition:transform .45s ease;
+}
+/* isotope 用内联 transform 定位，卡片的 translateY 上浮会被顶掉，改用图片放大做悬停反馈 */
+.movie-card:hover .movie-poster img{transform:scale(1.045);}
 .movie-poster .ph{
   padding:0 16px;text-align:center;
   font-size:14px;color:var(--dim);letter-spacing:.08em;
