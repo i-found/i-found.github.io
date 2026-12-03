@@ -253,16 +253,11 @@ video::-webkit-media-controls-fullscreen-button{ display:none !important; }
   border-color:rgba(232,192,125,.42);
   box-shadow:0 20px 46px -22px rgba(0,0,0,.95);
 }
-/* 分类切换动效：照 interest 页的 isotope（750ms linear，淡出淡入 + 位移） */
-.movie-card.is-flipping{transition:transform .75s linear !important;}
-.movie-card.is-entering{
-  opacity:0;transform:scale(.9);
-  transition:opacity .75s linear,transform .75s linear;
-}
-.movie-card.is-leaving{
-  opacity:0;transform:scale(.9);pointer-events:none;
-  transition:opacity .75s linear,transform .75s linear;
-}
+/* 分类切换动效：照 interest 页的 isotope（750ms linear，淡出淡入 + 位移）
+   .anim 必须全程留着，否则一去掉 is-entering 就同时丢了 transition，会瞬间跳变 */
+.movie-card.anim{transition:opacity .75s linear,transform .75s linear !important;}
+.movie-card.is-entering{opacity:0;transform:scale(.9);}
+.movie-card.is-leaving{opacity:0;transform:scale(.9);pointer-events:none;}
 .movie-poster{
   position:relative;aspect-ratio:16/9;overflow:hidden;flex:none;
   display:flex;align-items:center;justify-content:center;
@@ -537,7 +532,7 @@ function renderList(animate) {
     el.style.left = (r.left - box.left) + 'px';
     el.style.top = (r.top - box.top) + 'px';
     el.style.width = r.width + 'px';
-    el.classList.add('is-leaving');
+    el.classList.add('anim', 'is-leaving');
     cur.delete(id);
     setTimeout(() => el.remove(), ANIM_MS + 40);
   });
@@ -551,7 +546,7 @@ function renderList(animate) {
     const el = cur.get(m.id);
     if (el) { grid.appendChild(el); return; }
     const card = buildCard(m);
-    card.classList.add('is-entering');
+    card.classList.add('anim', 'is-entering');
     grid.appendChild(card);
   });
 
@@ -563,12 +558,12 @@ function renderList(animate) {
     const b = el.getBoundingClientRect();
     const dx = a.left - b.left, dy = a.top - b.top;
     if (!dx && !dy) return;
-    el.classList.add('is-flipping');
+    el.classList.add('anim', 'is-flipping');
     el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
     void el.offsetHeight;
     requestAnimationFrame(() => {
       el.style.transform = '';
-      setTimeout(() => el.classList.remove('is-flipping'), ANIM_MS + 40);
+      setTimeout(() => el.classList.remove('is-flipping', 'anim'), ANIM_MS + 40);
     });
   });
 
@@ -576,6 +571,11 @@ function renderList(animate) {
   void grid.offsetHeight;
   requestAnimationFrame(() => {
     grid.querySelectorAll('.is-entering').forEach((el) => el.classList.remove('is-entering'));
+    setTimeout(() => {
+      grid.querySelectorAll('.movie-card.anim:not(.is-leaving)').forEach((el) => {
+        if (!el.classList.contains('is-flipping')) el.classList.remove('anim');
+      });
+    }, ANIM_MS + 40);
   });
 }
 
