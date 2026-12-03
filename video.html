@@ -910,15 +910,22 @@ const isBuffered = (t) => {
   }
   return false;
 };
-const refreshPausedFrame = () => {
+const refreshPausedFrame = (allowShake = true) => {
   if (!inFullscreen() || !video.paused || video.readyState < 2) return;
   if (isBuffered(video.currentTime + 0.001)) {
-    video.currentTime += 0.001;                      // 播放中暂停过，1ms 跳转即可让画面重绘
+    video.currentTime += 0.001;                      // 1ms 跳转即可让暂停帧按当前尺寸重解一次
     return;
   }
-  video.style.transform = 'translateZ(0) scale(1.0006)';   // 兜底：只抖动合成属性，强制刷新视频四边形
+  if (!allowShake) return;
+  video.style.transform = 'translateZ(0) scale(1.0006)';   // 兜底：抖动合成属性，强制刷新视频四边形
   requestAnimationFrame(() => { video.style.transform = 'translateZ(0)'; });
 };
+/* 真正的问题在于：暂停帧在进入全屏几秒后才被重新提交，而那次提交沿用了旧的画面区域。
+   所以暂停期间要持续把画面区域“失效”，否则修好一次过几秒又会压扁。 */
+setInterval(() => {
+  if (!video.paused || video.seeking) return;
+  refreshPausedFrame(false);
+}, 1500);
 document.addEventListener('fullscreenchange', () => {
   if (inFullscreen()) {
     showFsExit(false);
