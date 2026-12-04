@@ -895,8 +895,16 @@ const hideMiniBar = () => {
   if (!p) return;
   const pr = p.getBoundingClientRect();
   if (!pr.width) return;
-  p.querySelectorAll('div').forEach((el) => {
+  const all = [...p.querySelectorAll('div')];
+  /* 完整控制条那几层（通栏、贴底、36~130px）里面的东西一概不碰 */
+  const bars = all.filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.height >= 36 && r.height <= 130 && r.width >= pr.width * 0.9 &&
+           Math.abs(r.bottom - pr.bottom) <= 6;
+  });
+  all.forEach((el) => {
     if (el.hasAttribute('data-gthin')) return;
+    if (bars.some((b) => b !== el && b.contains(el))) return;
     const r = el.getBoundingClientRect();
     if (r.height > 0 && r.height <= 6 && r.width >= pr.width * 0.6 &&
         Math.abs(r.bottom - pr.bottom) <= 2) {
