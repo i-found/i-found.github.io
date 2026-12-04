@@ -202,8 +202,13 @@ video::cue{
 }
 .cue-layer.show{opacity:1;}
 /* 全屏由 griffith 自己做（它把自己那层容器全屏掉），
-   字幕层在 fullscreenchange 时会挪进全屏元素里，所以这里不需要 :fullscreen 规则。
-   控制器显隐也交给 griffith，不再有 .bar-idle 这套自管逻辑。 */
+   字幕层在 fullscreenchange 时会挪进全屏元素里，所以这里不需要 :fullscreen 规则。 */
+
+/* 控制条显隐由下面的 wakeBar 接管：真动了鼠标才亮，停手 2.5 秒收起。
+   griffith 自己的规则是「鼠标在播放器里就一直挂着」，光标不动也永不收起，
+   而且字幕层一出现一消失会让它在光标处重算悬停，进度条就跟着字幕一起闪。 */
+.stage[data-bar="off"] [data-gbar]{ opacity:0 !important; visibility:hidden !important; }
+.stage[data-bar="on"]  [data-gbar]{ opacity:1 !important; visibility:visible !important; }
 
 
 
@@ -886,6 +891,52 @@ const keepOverlaysReachable = () => {
   overlays.forEach((el) => { if (el && el.parentElement !== host) host.appendChild(el); });
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
+
+/* ---------- 控制条显隐 ----------
+   griffith 的规则是「鼠标在播放器里就一直显示」：它的可见条件是
+   「暂停 || 刚动过 || 鼠标悬停」，而悬停只有真的移出播放器才清零。
+   全屏时光标几乎总在画面里，所以它根本不收；再加上字幕层一出现一消失，
+   Chrome 会在光标位置重算一次悬停，把假的「进入 / 离开」递给播放器，
+   进度条就跟着字幕一起冒出来、一起消失。
+   这里不再让它决定：找到它那条底栏，用 .stage[data-bar] 直接压住，
+   真的动了鼠标才亮，停手 2.5 秒收起，字幕怎么变都不影响。 */
+let barBox = null, barTimer = 0;
+const findBar = () => {
+  if (barBox && barBox.isConnected) return barBox;
+  const p = document.getElementById('player');
+  barBox = null;
+  if (!p) return null;
+  const pr = p.getBoundingClientRect();
+  if (!pr.width) return null;
+  p.querySelectorAll('div').forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.height < 36 || r.height > 130) return;          // 底栏那一类高度
+    if (r.width < pr.width * 0.9) return;                 // 横向铺满
+    if (Math.abs(r.bottom - pr.bottom) > 6) return;       // 贴着底边
+    if (!el.querySelector('[role="slider"],[aria-label]')) return;   // 里面有进度条
+    if (!barBox || el.contains(barBox)) barBox = el;      // 取最外层那一条
+  });
+  if (barBox) barBox.setAttribute('data-gbar', '');
+  return barBox;
+};
+const setBar = (on) => {
+  stage.setAttribute('data-bar', on ? 'on' : 'off');
+  findBar();                       // 全屏进出后容器可能换掉，顺手重新认一次
+};
+const wakeBar = () => {
+  setBar(true);
+  clearTimeout(barTimer);
+  if (video && video.paused) return;                    // 暂停时照常露着
+  barTimer = setTimeout(() => setBar(false), 2500);
+};
+stage.addEventListener('pointermove', (e) => { if (e.isTrusted) wakeBar(); }, true);
+stage.addEventListener('pointerdown', (e) => { if (e.isTrusted) wakeBar(); }, true);
+/* play / pause / seeked 不冒泡，用捕获阶段接；这样不用等 video 建好 */
+['play', 'pause', 'seeked', 'loadedmetadata', 'canplay'].forEach((ev) => {
+  document.addEventListener(ev, (e) => {
+    if (e.target && e.target.tagName === 'VIDEO') wakeBar();
+  }, true);
+});
 
 /* 页面下方那个 Fullscreen 按钮 */
 document.getElementById('fs').addEventListener('click', () => {
