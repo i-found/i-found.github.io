@@ -85,11 +85,12 @@ html.is-list #playerView{display:none;}
 }
 .stage > #player > div{ width:100%; height:100%; }
 /* 片源比 16:9 略高/略宽时留极窄黑边，不拉伸画面 */
-/* translateZ 那条不是装饰：播放中的 <video> 会被 Chrome 提到硬件覆盖层（overlay plane），
+/* 这条 translateZ 不是装饰：播放中的 <video> 会被 Chrome 提到硬件覆盖层（overlay plane），
    绘制在所有网页内容之上，封面和自绘字幕都会被它盖住（表现为字幕时有时无、封面压不住黑场）。
-   加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。 */
+   加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。
+   但「暂停 + 独立合成层 + 全屏换尺寸」会让暂停帧按旧尺寸重绘，画面被压扁，
+   所以只在播放中提升图层，暂停时交回普通图层（transform 由脚本按状态切）。 */
 .stage video{
-  transform: translateZ(0);
   z-index:0;
 }
 /* 未配置直链时的占位 */
@@ -944,6 +945,20 @@ const keepOverlaysReachable = () => {
   overlays.forEach((el) => { if (el && el.parentElement !== host) host.appendChild(el); });
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
+
+/* 图层状态跟着播放状态走：
+   播放中提升成独立合成层（挡住硬件覆盖层，自绘字幕才在上面）；
+   暂停时取消提升 —— 播放器被提升后，全屏换尺寸时暂停帧不会重算显示区域，
+   几秒后会按旧尺寸重绘，画面就是被压扁那条。 */
+const syncVideoLayer = () => {
+  if (!video) return;
+  video.style.transform = video.paused ? 'none' : 'translateZ(0)';
+};
+if (video) {
+  ['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => video.addEventListener(ev, syncVideoLayer));
+  syncVideoLayer();
+}
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, syncVideoLayer));
 
 /* 页面下方那个 Fullscreen 按钮 */
 document.getElementById('fs').addEventListener('click', () => {
