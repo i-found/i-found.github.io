@@ -955,6 +955,31 @@ const keepTimeOneLine = () => {
   });
 };
 
+/* 光靠 800ms 轮询不行：空格暂停/播放的瞬间 griffith 会把这条迷你进度条重建一次，
+   新节点没有标记，要等下一轮才压掉，中间就闪一下。
+   这里盯着 player 的 DOM，一有变化就在绘制前（微任务里）立刻扫一遍。 */
+let thinScanQueued = false;
+const queueThinScan = () => {
+  if (thinScanQueued) return;
+  thinScanQueued = true;
+  queueMicrotask(() => { thinScanQueued = false; hideMiniBar(); keepTimeOneLine(); });
+};
+const thinObserver = new MutationObserver(queueThinScan);
+const observePlayer = () => {
+  const p = document.getElementById('player');
+  if (!p) return false;
+  thinObserver.observe(p, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+  return true;
+};
+if (!observePlayer()) {
+  const t = setInterval(() => { if (observePlayer()) clearInterval(t); }, 300);
+}
+['play', 'pause', 'seeked', 'playing', 'waiting', 'loadedmetadata'].forEach((ev) => {
+  document.addEventListener(ev, (e) => {
+    if (e.target && e.target.tagName === 'VIDEO') queueThinScan();
+  }, true);
+});
+
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, hideMiniBar));
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepTimeOneLine));
 setInterval(() => { hideMiniBar(); keepTimeOneLine(); }, 800);   // 都随控制条显隐重建，隔一会儿补一刀
