@@ -918,6 +918,10 @@ const hideMiniBar = () => {
   if (!p) return;
   const pr = p.getBoundingClientRect();
   if (!pr.width) return;
+  /* 全屏时 #player 是 16:9 居中（1038×584），迷你条却贴在屏幕最底 1280×720，
+     两者相差几十像素，所以底边要同时对照「player 底」和「全屏元素底」。 */
+  const fsEl = document.fullscreenElement;
+  const baseBottom = fsEl ? fsEl.getBoundingClientRect().bottom : pr.bottom;
   const all = [...p.querySelectorAll('div')];
   /* 完整控制条那几层（通栏、贴底、36~130px）里面的东西一概不碰 */
   const bars = all.filter((el) => {
@@ -929,8 +933,8 @@ const hideMiniBar = () => {
     if (el.hasAttribute('data-gthin')) return;
     if (bars.some((b) => b !== el && b.contains(el))) return;
     const r = el.getBoundingClientRect();
-    if (r.height > 0 && r.height <= 6 && r.width >= pr.width * 0.6 &&
-        Math.abs(r.bottom - pr.bottom) <= 2) {
+    const nearBottom = Math.abs(r.bottom - pr.bottom) <= 2 || Math.abs(r.bottom - baseBottom) <= 2;
+    if (r.height > 0 && r.height <= 6 && r.width >= pr.width * 0.6 && nearBottom) {
       el.setAttribute('data-gthin', '');
       el.style.setProperty('display', 'none', 'important');
     }
