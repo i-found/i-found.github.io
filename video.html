@@ -14,7 +14,7 @@
 document.documentElement.classList.add(/[?&]id=/.test(location.search) ? 'is-player' : 'is-list');
 /* 只有播放页才引入 griffith（知乎的播放器，UI/控制条/全屏都用它）；片单页不下载这 450KB。
    用 document.write 保证它是解析期同步脚本，后面的内联脚本一定拿得到 window.Griffith。
-   片源仍然用我们自己的 hls.js 挂上去（它能带 startPosition，续播不用先跳到头再闪一下）。 */
+   片源仍然用我们自己的 hls.js 挂上去（它不调 video.load()，不会把 MediaSource 拆掉）。 */
 if (document.documentElement.classList.contains('is-player') || /[?&]src=/.test(location.search)) {
   document.write('<script src="./vendor/griffith/griffith.min.js?v=1"><\/script>');
 }
@@ -500,12 +500,6 @@ const stage  = document.getElementById('stage');
 /* 真正的 <video> 由 griffith 渲染出来，初始化完播放器后再取（见下面 MOVIE_SRC 分支） */
 let video = null;
 const titleEl= document.getElementById('filmTitle');
-/* 上次看到哪儿：按片源地址分别记 */
-const KEY = 'movie-progress:' + (MOVIE_SRC || 'draft');
-const savedPosition = () => {
-  const v = parseFloat(localStorage.getItem(KEY) || '0');
-  return isFinite(v) && v > 5 ? v : 0;     // 太靠前就不算了，等于从头
-};
 
 if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
 
@@ -613,8 +607,7 @@ if (IS_LIST) {
   /* ---------- griffith（知乎的播放器）：控制条、倍速、全屏全交给它 ----------
      片源不交给它：它自带的 hls 模块在这个直链上起不来（Worker 被 UMD 打包弄坏，
      而且它起播前会调一次 video.load()，那一下会把 MediaSource 拆掉）。
-     所以它只负责 UI 和一个空 <video>，流由下面我们自己的 hls.js 挂上去，
-     这样才能带 startPosition 续播，不用先拉片头再 seek。 */
+     所以它只负责 UI 和一个空 <video>，流由下面我们自己的 hls.js 挂上去。 */
   window.__griffith = window.Griffith.createPlayer(document.getElementById('player'));
   window.__griffith.render({
     sources: { hd: { play_url: '' } },   // 真正的地址由 hls.js 接管
@@ -648,10 +641,6 @@ if (IS_LIST) {
         backBufferLength: 30,
         enableWorker: true,
         lowLatencyMode: false,
-        /* 续播的关键：让 hls.js 直接从上次的位置开始拉分片，
-           而不是先加载片头、再 seek 过去。
-           seek 会把画面从「片头那帧」跳到「目标那帧」，就是之前看到的那下抖/黑。 */
-        startPosition: savedPosition() || -1,
         // 单个请求自己先多等一会儿，把冷启动耗在 hls 内部而不是重连
         manifestLoadPolicy: {
           default: {
@@ -845,38 +834,8 @@ if (IS_LIST) {
       subBtn.setAttribute('aria-pressed', String(cueOn));
     });
   }
-  /* ---------- 续播（只允许一次、且必须在开播前完成） ----------
-     startPosition 已经把起播点放到上次的位置，这里只做片段内的微调：
-     目标点本来就在缓冲里，seek 是瞬时的；而且此时还没开播、画面是黑的，
-     所以看不到任何跳变。缓冲里没有就不动它，绝不在开播后补一次 seek。 */
-  const bufferedAt = (t) => {
-    for (let i = 0; i < video.buffered.length; i++) {
-      if (t >= video.buffered.start(i) && t <= video.buffered.end(i)) return true;
-    }
-    return false;
-  };
-  video.addEventListener('loadedmetadata', () => {
-    const saved = savedPosition();
-    const dur = video.duration;
-    if (!saved || !isFinite(dur)) return;
-    if (saved >= dur - 10) { localStorage.removeItem(KEY); return; }   // 上次已经看完了
-    if (Math.abs(video.currentTime - saved) > 0.4 && bufferedAt(saved)) video.currentTime = saved;
-  });
-  // 记进度：播放中每 5 秒写一次，省点写入；暂停 / 离开页面时立刻补一次
-  const saveProgress = () => {
-    if (!video.duration || video.ended) return;
-    localStorage.setItem(KEY, String(video.currentTime));
-  };
-  let lastSave = 0;
-  video.addEventListener('timeupdate', () => {
-    if (Date.now() - lastSave < 5000) return;
-    lastSave = Date.now();
-    saveProgress();
-  });
-  video.addEventListener('pause', saveProgress);
-  window.addEventListener('pagehide', saveProgress);
+  /* 播完退出全屏 */
   video.addEventListener('ended', () => {
-    localStorage.removeItem(KEY);
     if (document.fullscreenElement) document.exitFullscreen();
     else if (video.webkitDisplayingFullscreen) video.webkitExitFullscreen();
   });
@@ -884,7 +843,6 @@ if (IS_LIST) {
 
 // 重头播放
 document.getElementById('reset').addEventListener('click', () => {
-  localStorage.removeItem(KEY);
   video.currentTime = 0;
   if (video.paused) togglePlay();      // 走它自己的按钮，中间那个播放图标才会消失
 });
