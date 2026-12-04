@@ -805,28 +805,34 @@ if (IS_LIST) {
 
     // 控制条是播放器底部一条通栏。小窗口（手机竖屏）里它压在画面上，
     // 按高度把它量出来，字幕得抬到它上面，否则和进度条叠在一起。
+    /* 控制条挂在 #player 外层（窗口态贴 stage 底，全屏态贴全屏容器底），
+       而且全屏时 #player 是 16:9 居中、底边比容器高，所以基准要跟容器走。 */
     const controlBarHeight = () => {
       const pEl = document.getElementById('player');
       if (!pEl) return 0;
-      const pb = pEl.getBoundingClientRect().bottom;
+      const root = document.fullscreenElement || pEl.parentElement;
+      if (!root) return 0;
+      const rr = root.getBoundingClientRect();
+      if (!rr.width) return 0;
       let h = 0;
-      pEl.querySelectorAll('div').forEach((el) => {
+      root.querySelectorAll('div').forEach((el) => {
         const r = el.getBoundingClientRect();
-        if (r.width > pEl.clientWidth * 0.55 && r.height > 24 && r.height < 120 &&
-            Math.abs(r.bottom - pb) < 4 && r.height > h) h = r.height;
+        if (r.width >= rr.width * 0.85 && r.height > 30 && r.height < 200 &&
+            Math.abs(r.bottom - rr.bottom) < 6 && r.height > h) h = r.height;
       });
       return h;
     };
-    // 字幕定位：bottom 贴「画面」底部（不是 stage 底部）。
-    // 宽银幕片源在 16:9 屏上会留上下黑边，按画面实际显示区算，避免字幕掉到黑边外。
+    /* 字幕定位：所有片源统一按「容器底」算，不再跟画面比例走。
+       以前贴画面底算：2.45:1 的宽银幕字幕在 83px，16:9 的只有 12px，
+       同一时间不同片子高度差一大截，看着像两套规则。
+       现在固定在控制条上方 10px；控制条还没渲染出来（未起播）时按容器高的 11.3% 估，
+       两者基本重合（584 高时都约 66px），位置不会因为控制条出现而跳。 */
     const placeCue = () => {
-      const vw = video.clientWidth, vh = video.clientHeight;
-      if (!vw || !vh || !video.videoWidth || !video.videoHeight) return false;
-      const ar = video.videoWidth / video.videoHeight;
-      const contentH = Math.min(vh, vw / ar);   // 画面实际高度
-      const bar = (vh - contentH) / 2;          // 上下黑边高度
-      const base = bar + contentH * 0.055 - 20;
-      const next = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
+      if (!video.clientHeight) return false;
+      /* 控制条还没渲染出来（未起播）时按实测高度兜底：窗口态 66、全屏 94，
+         两者都是「控制条高度 + 10」，控制条一出现位置也不会跳。 */
+      const fallback = document.fullscreenElement ? 94 : 66;
+      const next = Math.round(Math.max(controlBarHeight() + 10, fallback)) + 'px';
       if (cueLayer.style.bottom !== next) cueLayer.style.bottom = next;
       /* 元数据没到之前（videoWidth 还是 0）算不出位置，此时字幕层停在 CSS 的 7%。
          片头就有字幕的片子会先按 7% 显示，等元数据到了再改成算出来的值 —— 当着人跳一下。
