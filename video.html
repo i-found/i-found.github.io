@@ -85,12 +85,11 @@ html.is-list #playerView{display:none;}
 }
 .stage > #player > div{ width:100%; height:100%; }
 /* 片源比 16:9 略高/略宽时留极窄黑边，不拉伸画面 */
-/* 这条 translateZ 不是装饰：播放中的 <video> 会被 Chrome 提到硬件覆盖层（overlay plane），
+/* translateZ 那条不是装饰：播放中的 <video> 会被 Chrome 提到硬件覆盖层（overlay plane），
    绘制在所有网页内容之上，封面和自绘字幕都会被它盖住（表现为字幕时有时无、封面压不住黑场）。
-   加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。
-   但「暂停 + 独立合成层 + 全屏换尺寸」会让暂停帧按旧尺寸重绘，画面被压扁，
-   所以只在播放中提升图层，暂停时交回普通图层（transform 由脚本按状态切）。 */
+   加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。 */
 .stage video{
+  transform: translateZ(0);
   z-index:0;
 }
 /* 未配置直链时的占位 */
@@ -625,22 +624,6 @@ if (IS_LIST) {
   });
   video = document.querySelector('#player video');
 
-  /* griffith 在画面上盖了一层底色 #000 的 cover（传了 poster 才显示 poster），
-     起播时 0.3 秒淡出。我们没传 poster，它就是一块死黑，把暂停时那一帧挡在后面。
-     这里只动它的底色：清成透明，露出来的就是视频自己的画面（还没出帧时照样是黑，
-     因为没有 poster，视觉上没有损失）。它重建一次就补一次。 */
-  const clearCover = () => {
-    const wrap = video.parentElement && video.parentElement.parentElement;
-    if (!wrap) return;
-    [...wrap.children].forEach((el) => {
-      if (el !== video.parentElement && getComputedStyle(el).backgroundColor === 'rgb(0, 0, 0)') {
-        el.style.backgroundColor = 'transparent';
-      }
-    });
-  };
-  clearCover();
-  setInterval(clearCover, 500);      // 这层会被 React 重建，起来一次补一刀
-
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const noticeEl = document.getElementById('notice');
@@ -926,7 +909,7 @@ const fsButton = () => {
 const enterFullscreen = () => {
   const btn = fsButton();
   if (btn) return btn.click();                       // 走它自己的按钮，图标状态才同步
-  if (stage.requestFullscreen) return stage.requestFullscreen().catch(() => {});   // 浏览器可能直接拒
+  if (stage.requestFullscreen) return stage.requestFullscreen();
   if (video && video.webkitEnterFullscreen) return video.webkitEnterFullscreen();   // iPhone / iPad Safari
 };
 const exitFullscreen = () => {
@@ -946,87 +929,6 @@ const keepOverlaysReachable = () => {
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
 
-/* 图层状态跟着播放状态走：
-   播放中提升成独立合成层（挡住硬件覆盖层，自绘字幕才在上面）；
-   暂停时取消提升 —— 播放器被提升后，全屏换尺寸时暂停帧不会重算显示区域，
-   几秒后会按旧尺寸重绘，画面就是被压扁那条。 */
-const syncVideoLayer = () => {
-  if (!video) return;
-  video.style.transform = video.paused ? 'none' : 'translateZ(0)';
-};
-if (video) {
-  ['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => video.addEventListener(ev, syncVideoLayer));
-  syncVideoLayer();
-}
-['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, syncVideoLayer));
-
-/* ============================================================
-   暂停帧覆盖层（仅全屏）
-   Chrome 在「全屏 + 暂停」时会按旧尺寸重绘暂停帧，画面被压扁；
-   取消层提升、一次性 seek、播放一帧都只是短暂纠正，几秒后照样复发
-   （这版代码之前就用这条思路试过，最后还是这个办法彻底解决）。
-   所以：全屏且暂停时，用 canvas 把当前帧按正确比例重画，盖住 video。
-   画面几何完全由我们算，浏览器再怎么重绘也压不歪。
-   ============================================================ */
-let pauseCanvas = null;
-const ensurePauseCanvas = () => {
-  if (pauseCanvas && pauseCanvas.isConnected) return pauseCanvas;   // 被 React 重建掉了就再造一个
-  pauseCanvas = null;
-  const wrap = video && video.parentElement;
-  if (!wrap) return null;
-  if (getComputedStyle(wrap).position === 'static') wrap.style.position = 'relative';
-  pauseCanvas = document.createElement('canvas');
-  pauseCanvas.style.cssText =
-    'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none;';
-  video.insertAdjacentElement('afterend', pauseCanvas);      // 盖在 video 上、控制条下面
-  return pauseCanvas;
-};
-const paintPauseCanvas = (c) => {
-  const wrap = video.parentElement;
-  const cw = wrap.clientWidth, ch = wrap.clientHeight;
-  const vw = video.videoWidth, vh = video.videoHeight;
-  if (!cw || !ch || !vw || !vh) return false;
-  const dpr = window.devicePixelRatio || 1;
-  c.width = Math.round(cw * dpr);
-  c.height = Math.round(ch * dpr);
-  const g = c.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, cw, ch);
-  const ar = vw / vh;
-  let w = cw, h = cw / ar;
-  if (h > ch) { h = ch; w = ch * ar; }                       // 等价于 object-fit: contain
-  g.drawImage(video, (cw - w) / 2, (ch - h) / 2, w, h);
-  // 还没解出画面时整块是黑的，宁可不盖也别盖成黑屏
-  try {
-    const d = g.getImageData(0, Math.max(0, (c.height >> 1) - 4), c.width, 8).data;
-    let max = 0;
-    for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2]);
-    return max > 8;
-  } catch (_) {
-    return true;      // 画布被跨域污染，读不了像素，直接按「有画面」处理
-  }
-};
-const syncPauseCanvas = () => {
-  if (!video) return;
-  const c = ensurePauseCanvas();
-  if (!c) return;
-  const want = inFullscreen() && video.paused && video.readyState >= 2;
-  if (!want || !paintPauseCanvas(c)) { c.style.display = 'none'; return; }
-  c.style.display = 'block';
-};
-if (video) {
-  ['pause', 'seeked', 'loadeddata', 'canplay'].forEach((ev) => video.addEventListener(ev, syncPauseCanvas));
-  video.addEventListener('play', syncPauseCanvas);
-  video.addEventListener('emptied', syncPauseCanvas);
-}
-['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => {
-  syncPauseCanvas();
-  setTimeout(syncPauseCanvas, 150);      // 等全屏布局稳下来再画一次
-  setTimeout(syncPauseCanvas, 600);
-}));
-window.addEventListener('resize', () => setTimeout(syncPauseCanvas, 120));
-
 /* 页面下方那个 Fullscreen 按钮 */
 document.getElementById('fs').addEventListener('click', () => {
   if (inFullscreen()) exitFullscreen(); else enterFullscreen();
@@ -1040,7 +942,7 @@ document.querySelectorAll('.bar .btn').forEach((el) => {
 /* 键盘：griffith 自己也绑了空格/箭头，但它的快捷键只在它的容器拿到焦点时才生效，
    全屏进出之后焦点会丢到 body 上，那时按空格就没反应了。
    所以这里在 window 捕获阶段先接住，然后 stopPropagation 挡住它那份，避免按一次跳两下。
-   注意播放/暂停不能直接对 <video> 调 play()：griffith 中间那个大播放图标和控制条
+   播放/暂停不能直接对 <video> 调 play()：griffith 中间那个大播放图标和控制条
    只认它自己的点击事件，直接改 video 会「画面动了但图标不消失」。
    所以走「点一下画面」，让它内部状态跟着变。 */
 const togglePlay = () => {
