@@ -610,13 +610,28 @@ if (IS_LIST) {
      而且它起播前会调一次 video.load()，那一下会把 MediaSource 拆掉）。
      所以它只负责 UI 和一个空 <video>，流由下面我们自己的 hls.js 挂上去。 */
   window.__griffith = window.Griffith.createPlayer(document.getElementById('player'));
+  /* griffith 自己音量默认是 50%（内部 state.volume 默认 0.5，而且它按平方曲线折算成
+     <video>.volume = 0.5² = 0.25）。这里拿它暴露的 dispatch 直接把音量推到 100%。 */
+  const griffithDispatch = { current: null };
   window.__griffith.render({
     sources: { hd: { play_url: '' } },   // 真正的地址由 hls.js 接管
     title: MOVIE_NAME,
     locale: 'zh-Hans',                   // 界面中文：倍速 / 画中画 / 全屏 / 音量
-    initialObjectFit: 'contain'
+    initialObjectFit: 'contain',
+    dispatchRef: griffithDispatch
   });
   video = document.querySelector('#player video');
+
+  /* action 名取自 griffith 内部常量：action/player/set-volume */
+  const setVolumeFull = (tries) => {
+    const dispatch = griffithDispatch.current;
+    if (typeof dispatch !== 'function') {
+      if (tries < 60) setTimeout(() => setVolumeFull(tries + 1), 50);
+      return;
+    }
+    dispatch('action/player/set-volume', { volume: 1 });   // 签名是 (actionType, data)
+  };
+  setVolumeFull(0);
 
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
