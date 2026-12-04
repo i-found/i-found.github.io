@@ -499,6 +499,9 @@ const MOVIE_NAME = (_CUR && _CUR.title) || 'My Love (2021)';
 const stage  = document.getElementById('stage');
 /* 真正的 <video> 由 griffith 渲染出来，初始化完播放器后再取（见下面 MOVIE_SRC 分支） */
 let video = null;
+/* 最近一次「我们自己动过字幕层」的时间：字幕层压在画面上，内容一变 Chrome 就会在光标处
+   重算一次悬停，可能把「进入/离开播放器」的事件递给播放器，进度条就会跟着字幕闪。 */
+let cueTouchedAt = 0;
 const titleEl= document.getElementById('filmTitle');
 
 if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
@@ -753,8 +756,17 @@ if (IS_LIST) {
       return out.sort((x, y) => x.s - y.s);
     };
 
+    // 只有内容真的变了才写 DOM：字幕层盖在画面上，内容一变 Chrome 就会在光标处重算一次
+    // 悬停状态，写得太勤会把「鼠标进出播放器」这类事件一起搅出来（进度条跟着字幕闪）。
+    let lastCue = null;
+    const setCueText = (s) => {
+      if (s === lastCue) return;
+      lastCue = s;
+      cueLayer.textContent = s;
+      cueTouchedAt = performance.now();
+    };
     const paint = () => {
-      if (!cueOn || !cues.length) { cueLayer.textContent = ''; return; }
+      if (!cueOn || !cues.length) { setCueText(''); return; }
       const t = video.currentTime;
       let lo = 0, hi = cues.length - 1, k = -1;
       while (lo <= hi) {                 // 二分找最后一条已开始的字幕
@@ -765,7 +777,7 @@ if (IS_LIST) {
       for (let i = Math.max(0, k - 4); i <= k; i++) {
         if (cues[i].s <= t && t < cues[i].e) s += (s ? '\n' : '') + cues[i].text;
       }
-      cueLayer.textContent = s;
+      setCueText(s);
     };
 
     const getSub = (u) => fetch(u, { mode: 'cors' })
@@ -807,7 +819,10 @@ if (IS_LIST) {
       const contentH = Math.min(vh, vw / ar);   // 画面实际高度
       const bar = (vh - contentH) / 2;          // 上下黑边高度
       const base = bar + contentH * 0.055 - 20;
-      cueLayer.style.bottom = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
+      const next = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
+      if (cueLayer.style.bottom === next) return;      // 没变就别写，省得白惊动一次布局
+      cueLayer.style.bottom = next;
+      cueTouchedAt = performance.now();
     };
     video.addEventListener('loadedmetadata', placeCue);
     video.addEventListener('play', placeCue);     // 控制条是起播后才渲染出来的，这时再量一次高度
@@ -886,6 +901,22 @@ const keepOverlaysReachable = () => {
   overlays.forEach((el) => { if (el && el.parentElement !== host) host.appendChild(el); });
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
+
+/* griffith 的控制条规则是「鼠标进播放器就显示，离开立刻隐藏」。
+   全屏时自绘字幕层就压在画面中下部，光标经常正落在上面：字幕出现 / 消失会让 Chrome
+   在光标处重算一次悬停，把「进入 / 离开播放器」的事件递给播放器，
+   于是进度条跟着字幕一起冒出来、一起消失。
+   字幕层和提示条本来就不参与鼠标交互，所以在 stage 这一层把这类事件掐掉：
+   一是事件来自这两层；二是刚刚我们自己写过字幕的那一刻（不是用户操作）。 */
+const overlayIds = { cueLayer: 1, notice: 1 };
+const fromOverlay = (n) => !!(n && n.nodeType === 1 && overlayIds[n.id]);
+['mouseover', 'mouseout', 'mouseenter', 'mouseleave',
+ 'pointerover', 'pointerout', 'mousemove', 'pointermove'].forEach((t) => {
+  stage.addEventListener(t, (e) => {
+    if (fromOverlay(e.target) || fromOverlay(e.relatedTarget)) { e.stopPropagation(); return; }
+    if (performance.now() - cueTouchedAt < 200) e.stopPropagation();   // 我们自己引起的重算
+  }, true);
+});
 
 /* 页面下方那个 Fullscreen 按钮 */
 document.getElementById('fs').addEventListener('click', () => {
