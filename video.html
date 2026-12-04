@@ -624,6 +624,22 @@ if (IS_LIST) {
   });
   video = document.querySelector('#player video');
 
+  /* griffith 在画面上盖了一层底色 #000 的 cover（传了 poster 才显示 poster），
+     起播时 0.3 秒淡出。我们没传 poster，它就是一块死黑，把暂停时那一帧挡在后面。
+     这里只动它的底色：清成透明，露出来的就是视频自己的画面（还没出帧时照样是黑，
+     因为没有 poster，视觉上没有损失）。它重建一次就补一次。 */
+  const clearCover = () => {
+    const wrap = video.parentElement && video.parentElement.parentElement;
+    if (!wrap) return;
+    [...wrap.children].forEach((el) => {
+      if (el !== video.parentElement && getComputedStyle(el).backgroundColor === 'rgb(0, 0, 0)') {
+        el.style.backgroundColor = 'transparent';
+      }
+    });
+  };
+  clearCover();
+  setInterval(clearCover, 500);      // 这层会被 React 重建，起来一次补一刀
+
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
     const noticeEl = document.getElementById('notice');
