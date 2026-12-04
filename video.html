@@ -93,6 +93,18 @@ html.is-list #playerView{display:none;}
 .stage video{
   z-index:0;
 }
+/* 视频上方一张几乎全透明的覆盖层。Chrome 只有在视频上还压着内容时，才不会把
+   视频提升到硬件覆盖层（overlay plane）；一旦控制条收起、画面上再没有别的东西，
+   视频就被提到最上层，自绘字幕整个被它盖掉 —— 表现就是「进度条一隐藏字幕就没了，
+   鼠标动一下控制条回来、字幕又出现」。0.002 的黑肉眼看不出来，但足以让合成器
+   把视频留在普通图层里。 */
+.stage .video-shield{
+  position:absolute; inset:0; z-index:1;
+  background:rgba(0,0,0,.002);
+  pointer-events:none;
+  transform:translateZ(0);
+  -webkit-transform:translateZ(0);
+}
 /* 未配置直链时的占位 */
 .empty{
   display:none;
@@ -133,7 +145,7 @@ html.is-list #playerView{display:none;}
   color:var(--fg); font-size:12.5px; line-height:1.5; text-align:center;
   backdrop-filter:blur(6px);
   opacity:0; pointer-events:none; transition:opacity .3s ease;
-  z-index:5;
+  z-index:30;   /* 高于字幕层(20)，提示条始终压在最上 */
 }
 .notice.show{opacity:1;}
 
@@ -196,13 +208,12 @@ video::cue{
   /* 只对透明度做过渡。位置不能过渡：定位和淡入同一帧发生，bottom 从 7% 渐变到目标值
      反而会被看成「从底下弹上来」，要的是先在目标位置就位、再原地淡入。 */
   transition:opacity .5s ease;
-  z-index:4;
+  z-index:20;   /* 压过 .video-shield(1) 和播放器容器 */
   /* 全屏时 video 会被提升为独立硬件合成层，字幕层必须同样提升，
      否则会被压在视频下面：表现为字幕时有时无，只有鼠标移动触发重绘时才短暂出现 */
   transform: translateZ(0);
   -webkit-transform: translateZ(0);
   backface-visibility: hidden;
-  will-change: opacity;
 }
 .cue-layer.show{opacity:1;}
 /* 全屏由 griffith 自己做（它把自己那层容器全屏掉），
@@ -368,6 +379,7 @@ video::cue{
 
   <div class="stage pending" id="stage">
     <div id="player"></div>
+    <div class="video-shield" aria-hidden="true"></div>
     <div class="cue-layer" id="cueLayer"></div>
     <div class="notice" id="notice"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
