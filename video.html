@@ -85,25 +85,15 @@ html.is-list #playerView{display:none;}
 }
 .stage > #player > div{ width:100%; height:100%; }
 /* 片源比 16:9 略高/略宽时留极窄黑边，不拉伸画面 */
-/* translateZ 那条不是装饰：播放中的 <video> 会被 Chrome 提到硬件覆盖层（overlay plane），
-   绘制在所有网页内容之上，封面和自绘字幕都会被它盖住（表现为字幕时有时无、封面压不住黑场）。
-   加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。
-   但「暂停 + 独立合成层 + 换尺寸」会让暂停帧按旧尺寸重绘，画面被压扁，
-   所以只在播放中提升图层，暂停时交回普通图层（transform 由脚本按状态切）。 */
 .stage video{
   z-index:0;
 }
-/* 视频上方一张几乎全透明的覆盖层。Chrome 只有在视频上还压着内容时，才不会把
-   视频提升到硬件覆盖层（overlay plane）；一旦控制条收起、画面上再没有别的东西，
-   视频就被提到最上层，自绘字幕整个被它盖掉 —— 表现就是「进度条一隐藏字幕就没了，
-   鼠标动一下控制条回来、字幕又出现」。0.002 的黑肉眼看不出来，但足以让合成器
-   把视频留在普通图层里。 */
-.stage .video-shield{
-  position:absolute; inset:0; z-index:1;
-  background:rgba(0,0,0,.01);
+/* 画面由 canvas 出（见脚本），<video> 只做解码源：它不参与显示，也就无所谓
+   有没有被提升成硬件覆盖层。canvas 是普通 DOM，字幕永远压得住。 */
+.player-canvas{
+  position:absolute; left:0; top:0; width:100%; height:100%;
+  display:block;
   pointer-events:none;
-  transform:translateZ(0);
-  -webkit-transform:translateZ(0);
 }
 /* 未配置直链时的占位 */
 .empty{
@@ -208,11 +198,9 @@ video::cue{
   /* 只对透明度做过渡。位置不能过渡：定位和淡入同一帧发生，bottom 从 7% 渐变到目标值
      反而会被看成「从底下弹上来」，要的是先在目标位置就位、再原地淡入。 */
   transition:opacity .5s ease;
-  z-index:20;   /* 压过 .video-shield(1) 和播放器容器 */
-  /* 全屏时 video 会被提升为独立硬件合成层，字幕层必须同样提升，
-     否则会被压在视频下面：表现为字幕时有时无，只有鼠标移动触发重绘时才短暂出现 */
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
+  z-index:20;   /* 压过播放器容器里的 canvas 画面层 */
+  /* 画面现在由 canvas 逐帧绘制（普通 DOM），字幕与它同处一棵子树，
+     靠 z-index + DOM 顺序就够，不需要再单独提合成层 */
   backface-visibility: hidden;
 }
 .cue-layer.show{opacity:1;}
@@ -379,7 +367,6 @@ video::cue{
 
   <div class="stage pending" id="stage">
     <div id="player"></div>
-    <div class="video-shield" aria-hidden="true"></div>
     <div class="cue-layer" id="cueLayer"></div>
     <div class="notice" id="notice"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
@@ -934,36 +921,86 @@ const keepOverlaysReachable = () => {
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
 
-/* 图层状态跟着播放状态走：
-   播放中把 <video> 提升成独立合成层（挡住硬件覆盖层，自绘字幕才压得上去）；
-   暂停时取消提升 —— 提升后的层在换尺寸（全屏进出）时，暂停帧会按旧尺寸重绘，
-   几秒后画面就被压扁。这是 200e5de 修过的问题，回退时又被带回来了。
-   另外播放时给一个 0.5px 圆角：全屏下 Chrome 会把 <video> 直接交给显卡输出
-   （overlay plane），它画在所有网页内容之上，自绘字幕就被整块盖住 —— 全屏时
-   「进度条一收起字幕就没了、鼠标一动又回来」正是这个。带圆角的层不允许被选作
-   overlay 候选，肉眼看不出这 0.5px，但能逼视频留在普通合成层里。 */
-const syncVideoLayer = () => {
-  if (!video) return;
-  const playing = !video.paused;
-  video.style.transform = playing ? 'translateZ(0)' : 'none';
-  video.style.borderRadius = playing ? '.5px' : '';
+/* ---------- 画面交给 canvas 画 ----------
+   全屏时 Chrome 会把 <video> 提升成硬件覆盖层（overlay plane），它画在所有网页内容
+   之上，自绘字幕被整块盖住；而任何阻止 overlay 的样式（圆角 mask、滤镜）在部分显卡、
+   非整数缩放比下又会让视频层按错误尺寸光栅化，画面纵向被压扁 —— 两条路都是死路。
+   这里换一种做法：<video> 只做解码和音频源，不再显示，画面由 canvas 逐帧拷贝出来。
+   canvas 是普通 DOM，不会被提升成覆盖层；画面比例由 drawImage 的 contain 计算，
+   容器怎么变都现算，拉伸不可能发生；字幕仍是普通 DOM，稳稳压在上面，字体照旧。
+   代价是每帧一次画面拷贝，1080p 走 GPU 合成，开销可以忽略。 */
+let pcv = null, pctx = null, praf = 0;
+
+const sizeCanvas = () => {
+  if (!pcv) return;
+  const r = pcv.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (pcv.width !== w || pcv.height !== h) { pcv.width = w; pcv.height = h; }
 };
-['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => {
+
+const drawOnce = () => {
+  if (!pcv || !pctx || !video) return;
+  const w = pcv.width, h = pcv.height;
+  if (!w || !h) return;
+  pctx.clearRect(0, 0, w, h);
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (video.readyState < 2 || !vw || !vh) return;   // 还没有画面帧：留透明，露出加载态
+  const s = Math.min(w / vw, h / vh);
+  const dw = vw * s, dh = vh * s;
+  pctx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
+};
+
+const drawLoop = () => {
+  praf = 0;
+  drawOnce();
+  if (video && !video.paused && !video.ended) praf = requestAnimationFrame(drawLoop);
+};
+
+const mountCanvas = () => {
+  const v = document.querySelector('#player video');
+  if (!v) return;
+  video = v;
+  const host = v.parentElement;
+  if (!host) return;
+  if (!pcv) {
+    pcv = document.createElement('canvas');
+    pcv.className = 'player-canvas';
+    pctx = pcv.getContext('2d', { alpha: true });
+  }
+  if (pcv.parentElement !== host) host.appendChild(pcv);
+  if (v.style.opacity !== '0') v.style.opacity = '0';   // 只留解码，不参与显示
+  sizeCanvas();
+  drawOnce();
+  if (!praf && !v.paused && !v.ended) praf = requestAnimationFrame(drawLoop);
+};
+
+['play', 'playing', 'loadeddata', 'seeked', 'emptied'].forEach((ev) => {
   document.addEventListener(ev, (e) => {
-    if (e.target === video) syncVideoLayer();
+    if (!e.target || e.target.tagName !== 'VIDEO') return;
+    mountCanvas();
+    if (e.type !== 'play' && e.type !== 'playing') drawOnce();
   }, true);
 });
-['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, syncVideoLayer));
-if (video) syncVideoLayer();
-/* 视频是 griffith 异步插进来的，刚进来时 video 可能还是 null，稍后再补一次 */
-const layerTick = setInterval(() => {
-  if (!video) { video = document.querySelector('#player video'); if (!video) return; }
-  syncVideoLayer();
-  clearInterval(layerTick);
-}, 300);
-/* griffith 在进出全屏、切码率时会重写 video 的内联样式，圆角/图层提升会被冲掉，
-   而 overlay 判定是实时的 —— 丢了就又盖住字幕。这里低频补一下，值没变时无副作用。 */
-setInterval(syncVideoLayer, 1500);
+['pause', 'ended'].forEach((ev) => {
+  document.addEventListener(ev, (e) => {
+    if (e.target && e.target.tagName === 'VIDEO') { mountCanvas(); drawOnce(); }
+  }, true);
+});
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => {
+  mountCanvas();
+  setTimeout(mountCanvas, 300);      // 全屏过渡结束后尺寸才最终确定
+  setTimeout(mountCanvas, 900);
+}));
+window.addEventListener('resize', () => { sizeCanvas(); drawOnce(); });
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => { sizeCanvas(); drawOnce(); });
+  const observeCanvas = () => { if (pcv) { ro.observe(pcv); return true; } return false; };
+  if (!observeCanvas()) { const t = setInterval(() => { if (observeCanvas()) clearInterval(t); }, 300); }
+}
+/* griffith 切码率、进出全屏时会重建 video 并重写内联样式，低频补一刀；值没变无副作用 */
+setInterval(mountCanvas, 1200);
 
 /* griffith 在画面最底下还留了一条 3~4px 的迷你进度条（控制条收起时最显眼），
    它和完整控制条里那条带时间的进度条是两套东西，功能重复，贴着画面边缘也难看，
