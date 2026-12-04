@@ -76,9 +76,6 @@ html.is-list #playerView{display:none;}
   overflow:hidden;
   background:#000;
   box-shadow:0 24px 60px -24px rgba(0,0,0,.9), 0 0 0 1px var(--line);
-  /* 这里不要再加 contain:paint —— 它会给整个播放器建一个独立绘制缓存，
-     刷新后第一次进全屏时按窗口尺寸光栅化、之后被拉伸，画面就压扁了
-     （只在「刷新后第一次全屏」出现，退出再进又正常，正是这个缓存的特征）。 */
 }
 /* griffith 渲染自己的根容器铺满 .stage；控制条、倍速、全屏全由它自己管 */
 .stage > #player{
@@ -938,58 +935,25 @@ const keepOverlaysReachable = () => {
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
 
 /* 图层状态跟着播放状态走：
-   播放中把 <video> 提升成独立合成层，并挂一条恒等滤镜。Chromium 不允许带 filter 的层
-   被选作硬件覆盖层（overlay plane），这一层画在所有网页内容之上，会把自绘字幕整块盖掉
-   ——「全屏下进度条一收起字幕就没了、鼠标一动又回来」就是它。容器上的 contain:paint、
-   透明覆盖层都拦不住（透明不构成遮挡）。
-   为什么不用 0.5px 圆角：带 mask 的层同样不能 overlay，但 mask 是按尺寸缓存的，
-   进出全屏换尺寸时旧 mask 被拉伸，画面会被压扁（回退过两次）。filter 在合成时实时
-   应用、不缓存几何，换尺寸不会变形。取 opacity(1) 是因为它只碰 alpha，
-   任何驱动上都不会变色或花屏。 */
-const syncVideoLayer = (force) => {
+   播放中把 <video> 提升成独立合成层（挡住硬件覆盖层，自绘字幕才压得上去）；
+   暂停时取消提升 —— 提升后的层在换尺寸（全屏进出）时，暂停帧会按旧尺寸重绘，
+   几秒后画面就被压扁。这是 200e5de 修过的问题，回退时又被带回来了。
+   另外播放时给一个 0.5px 圆角：全屏下 Chrome 会把 <video> 直接交给显卡输出
+   （overlay plane），它画在所有网页内容之上，自绘字幕就被整块盖住 —— 全屏时
+   「进度条一收起字幕就没了、鼠标一动又回来」正是这个。带圆角的层不允许被选作
+   overlay 候选，肉眼看不出这 0.5px，但能逼视频留在普通合成层里。 */
+const syncVideoLayer = () => {
   if (!video) return;
   const playing = !video.paused;
   video.style.transform = playing ? 'translateZ(0)' : 'none';
-  if (video.style.borderRadius) video.style.borderRadius = '';   // 清掉旧版残留
-  const want = playing ? 'opacity(1)' : '';
-  if (force || video.style.filter !== want) video.style.filter = want;
-};
-
-/* 进出全屏 / 窗口缩放后重建视频层：写同一个值不会触发重绘，旧状态会赖着不走，
-   所以先清空、强制布局、再设回去。刷新后第一次进全屏最容易踩到 —— 那一层还是按
-   窗口尺寸建的，全屏后直接被拉伸（画面压扁），因此 0.26s 和 0.9s 各重建一次。 */
-let relayerTimers = [];
-const relayerVideo = (withRepaint) => {
-  if (!video) return;
-  relayerTimers.forEach(clearTimeout);
-  relayerTimers = [];
-  video.style.filter = '';
-  video.style.transform = 'none';
-  void video.offsetWidth;
-  [260, 900].forEach((ms) => relayerTimers.push(setTimeout(() => syncVideoLayer(true), ms)));
-  if (withRepaint) relayerTimers.push(setTimeout(forceRepaint, 420));
-};
-
-/* 视频在换尺寸后只重排、不重绘时，整块画面会沿用旧的绘制结果被拉伸 —— 纵向被压扁，
-   而且「刷新后第一次进全屏」最明显（之后的进出已经重建过，所以看着正常）。
-   单纯改 video 的样式修不好这种残留，得让播放器整棵子树重绘一次：隐藏两帧再显示，
-   浏览器会丢掉旧的光栅结果、按当前尺寸重建。两帧≈32ms，肉眼只是一瞬，比一直压扁强。 */
-let repaintTimer = 0;
-const forceRepaint = () => {
-  if (!stage) return;
-  stage.style.visibility = 'hidden';
-  void stage.offsetWidth;
-  requestAnimationFrame(() => requestAnimationFrame(() => { stage.style.visibility = ''; }));
-  clearTimeout(repaintTimer);
-  repaintTimer = setTimeout(() => { stage.style.visibility = ''; }, 400);  // 后台标签下 rAF 不跑，兜底
+  video.style.borderRadius = playing ? '.5px' : '';
 };
 ['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => {
   document.addEventListener(ev, (e) => {
     if (e.target === video) syncVideoLayer();
   }, true);
 });
-['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => relayerVideo(true)));
-window.addEventListener('resize', () => relayerVideo(false));
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, syncVideoLayer));
 if (video) syncVideoLayer();
 /* 视频是 griffith 异步插进来的，刚进来时 video 可能还是 null，稍后再补一次 */
 const layerTick = setInterval(() => {
@@ -997,9 +961,9 @@ const layerTick = setInterval(() => {
   syncVideoLayer();
   clearInterval(layerTick);
 }, 300);
-/* griffith 切码率/进出全屏时会重写 video 的内联样式，圆角丢了 overlay 判定立刻翻回去，
-   字幕又被盖住。低频补一下：值没变时不写，不会触发重绘。 */
-setInterval(() => syncVideoLayer(), 1500);
+/* griffith 在进出全屏、切码率时会重写 video 的内联样式，圆角/图层提升会被冲掉，
+   而 overlay 判定是实时的 —— 丢了就又盖住字幕。这里低频补一下，值没变时无副作用。 */
+setInterval(syncVideoLayer, 1500);
 
 /* griffith 在画面最底下还留了一条 3~4px 的迷你进度条（控制条收起时最显眼），
    它和完整控制条里那条带时间的进度条是两套东西，功能重复，贴着画面边缘也难看，
