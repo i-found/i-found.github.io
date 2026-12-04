@@ -214,6 +214,18 @@ video::cue{
   width:100%; height:100%;
 }
 .stage:fullscreen .vjs-tech{ object-fit:contain; }
+/* 全屏时控制条显隐由 JS 的 .bar-idle 决定：默认强制可见，video.js 自己那套
+   （vjs-user-inactive 的 1s 过渡、visibility 延迟）在这里会被卡住，一律盖掉。
+   过渡压到 0.14s，鼠标一动就是立刻出来，不再慢半拍。 */
+.stage:fullscreen .vjs-control-bar{
+  opacity:1 !important; visibility:visible !important;
+  /* 这里必须 !important：video.js 的 .vjs-user-inactive.vjs-playing 那条规则
+     特异性更高，会把过渡时长偷偷改成 1s，于是控制条要「慢慢浮出来」。 */
+  transition:opacity .14s linear, visibility .14s linear !important;
+}
+.stage:fullscreen.bar-idle .vjs-control-bar{
+  opacity:0 !important; visibility:hidden !important; pointer-events:none;
+}
 /* video.js 默认要「播过之后」才显示控制条。这里开播前也显示，
    和官网播放器一样：一进来就能看到音量/进度/全屏，而不是只有一个大按钮。
    只覆盖未开播状态，播起来之后仍走它自己的自动隐藏逻辑。 */
@@ -925,6 +937,14 @@ document.getElementById('fs').addEventListener('click', () => {
 const syncFullscreenChrome = () => {
   player.el_.classList.toggle('vjs-fullscreen', inFullscreen());
   player.trigger('fullscreenchange');
+  /* 进全屏先把控制条亮出来并开始计时；退出时清掉我们自己的隐藏状态，
+     把显隐交还给 video.js（窗口模式下它那套是正常的）。 */
+  if (inFullscreen()) {
+    showBar();
+  } else {
+    clearTimeout(barIdleTimer);
+    stage.classList.remove('bar-idle');
+  }
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => {
   document.addEventListener(ev, syncFullscreenChrome);
@@ -941,22 +961,35 @@ player.el_.addEventListener('click', (e) => {
   if (btn) btn.blur();
 });
 
-/* 控制条「反应慢」/ 刚进全屏怎么动都不出来：
-   video.js 只在自己那层元素上收 mousemove 来判断用户活动，全屏切换那一下
-   这条链路会有 100~200ms 的延迟（实测 opacity 0,0,0,0,0,0.34,0.93,1），
-   窗口全屏刚接管时偶尔干脆收不到。
-   这里在 document 上兜一层：鼠标一动就立刻把它切成 user-active。 */
-let wakePending = false;
-const wakeControls = () => {
-  if (wakePending) return;
-  wakePending = true;
-  requestAnimationFrame(() => {
-    wakePending = false;
-    if (!player.userActive()) player.userActive(true);
-  });
+/* ---------- 控制条显隐：全屏时完全由我们自己管 ----------
+   之前交给 video.js 那套「用户活动」判断，全屏切换后它的内部标志和实际类名会不一致，
+   表现就是控制条收起之后怎么动鼠标都不出来（要等很久偶然动一下才恢复）。
+   现在：
+   - 全屏时用 .bar-idle 这个类直接控显隐（CSS 里强制覆盖 video.js 的 opacity/visibility）；
+   - 事件挂在 window 捕获阶段，全屏前后、鼠标在视频上方还是在底部控制条上方都收得到；
+   - 不用 requestAnimationFrame 节流：窗口全屏/页面失焦时 rAF 会被浏览器挂起，
+     一旦挂起「已排队」标志永远不复位，后面的移动就全被忽略 —— 这正是卡死的一种可能；
+   - 暂停时、鼠标在控制条上、菜单打开时都不收。 */
+const BAR_IDLE_MS = 2500;
+let barIdleTimer;
+const hideBar = () => {
+  if (!inFullscreen() || video.paused) return;
+  if (player.el_.querySelector('.vjs-control-bar:hover')) return;
+  if (player.el_.querySelector('.vjs-menu.vjs-lock-showing')) return;   // 设置菜单开着
+  stage.classList.add('bar-idle');
 };
-['mousemove', 'pointermove', 'mousedown', 'wheel', 'touchstart'].forEach((ev) => {
-  document.addEventListener(ev, wakeControls, { passive: true });
+const showBar = () => {
+  if (stage.classList.contains('bar-idle')) stage.classList.remove('bar-idle');
+  if (!player.userActive()) player.userActive(true);   // 让 video.js 内部状态跟着别落后
+  clearTimeout(barIdleTimer);
+  barIdleTimer = setTimeout(hideBar, BAR_IDLE_MS);
+};
+['mousemove', 'pointermove', 'pointerrawupdate', 'mouseover', 'pointerdown', 'wheel', 'touchstart', 'keydown']
+  .forEach((ev) => window.addEventListener(ev, showBar, { capture: true, passive: true }));
+video.addEventListener('play', showBar);
+video.addEventListener('pause', () => {
+  clearTimeout(barIdleTimer);
+  stage.classList.remove('bar-idle');    // 暂停时常驻，和原生一样
 });
 
 // 键盘
