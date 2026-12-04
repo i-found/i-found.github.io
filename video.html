@@ -12,11 +12,11 @@
 /* 首帧就决定显示哪个视图：不然刷新时会先闪一眼另一个页面的内容
    （播放页闪出「片名 / 还没有配置片源」，列表页闪出空白） */
 document.documentElement.classList.add(/[?&]id=/.test(location.search) ? 'is-player' : 'is-list');
-/* 只有播放页才引入 video.js；片单页不下载这 730KB。
-   用 document.write 保证它是解析期同步脚本，后面的内联脚本一定拿得到 window.videojs。 */
+/* 只有播放页才引入 griffith（知乎的播放器，UI/控制条/全屏都用它）；片单页不下载这 450KB。
+   用 document.write 保证它是解析期同步脚本，后面的内联脚本一定拿得到 window.Griffith。
+   片源仍然用我们自己的 hls.js 挂上去（它能带 startPosition，续播不用先跳到头再闪一下）。 */
 if (document.documentElement.classList.contains('is-player') || /[?&]src=/.test(location.search)) {
-  document.write('<link rel="stylesheet" href="./vendor/videojs/video-js.min.css">');
-  document.write('<script src="./vendor/videojs/video.min.js"><\/script>');
+  document.write('<script src="./vendor/griffith/griffith.min.js?v=1"><\/script>');
 }
 </script>
 <style>
@@ -77,25 +77,21 @@ html.is-list #playerView{display:none;}
   background:#000;
   box-shadow:0 24px 60px -24px rgba(0,0,0,.9), 0 0 0 1px var(--line);
 }
-/* video.js 播放器铺满 .stage；封面、控制条、倍速、画质全由它自己管 */
-.stage > .video-js{
+/* griffith 渲染自己的根容器铺满 .stage；控制条、倍速、全屏全由它自己管 */
+.stage > #player{
   position:absolute; left:0; top:0;
   width:100%; height:100%;
   background:#000;
 }
+.stage > #player > div{ width:100%; height:100%; }
 /* 片源比 16:9 略高/略宽时留极窄黑边，不拉伸画面 */
 /* translateZ 那条不是装饰：播放中的 <video> 会被 Chrome 提到硬件覆盖层（overlay plane），
    绘制在所有网页内容之上，封面和自绘字幕都会被它盖住（表现为字幕时有时无、封面压不住黑场）。
    加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。 */
-.stage .vjs-tech{
-  object-fit:contain;
+.stage video{
   transform: translateZ(0);
   z-index:0;
 }
-/* 播放器不显示封面（封面图只属于片单卡片）。
-   没有封面就没有「亮封面 → 片头黑场」的落差，也就不存在那下闪。 */
-.stage .vjs-big-play-button,
-.stage .vjs-control-bar{ z-index:2; }
 /* 未配置直链时的占位 */
 .empty{
   display:none;
@@ -109,12 +105,12 @@ html.is-list #playerView{display:none;}
   color:var(--dim);
 }
 .stage.pending .empty{display:flex;}
-.stage.pending > .video-js{display:none;}
+.stage.pending > #player{display:none;}
 
 /* 外部嵌入（Google Drive / YouTube / B站） */
 .embed{display:none;width:100%;aspect-ratio:16/9;background:#000;}
 .embed iframe{display:block;width:100%;height:100%;border:0;}
-.stage.embed-mode > .video-js,
+.stage.embed-mode > #player,
 .stage.embed-mode .empty{display:none;}
 .stage.embed-mode .embed{display:block;}
 /* 竖屏片源（手机直拍那种），按 9:16 收窄，避免两边拖着一整块大黑底 */
@@ -205,33 +201,9 @@ video::cue{
   will-change: opacity;
 }
 .cue-layer.show{opacity:1;}
-/* 全屏走 stage，字幕层才不会被裁掉 */
-.stage:fullscreen{
-  width:100vw; height:100vh; border-radius:0; background:#000;
-  display:flex; align-items:center; justify-content:center;
-}
-.stage:fullscreen > .video-js{
-  width:100%; height:100%;
-}
-.stage:fullscreen .vjs-tech{ object-fit:contain; }
-/* 全屏时控制条显隐由 JS 的 .bar-idle 决定：默认强制可见，video.js 自己那套
-   （vjs-user-inactive 的 1s 过渡、visibility 延迟）在这里会被卡住，一律盖掉。
-   过渡压到 0.14s，鼠标一动就是立刻出来，不再慢半拍。 */
-.stage:fullscreen .vjs-control-bar{
-  opacity:1 !important; visibility:visible !important;
-  /* 这里必须 !important：video.js 的 .vjs-user-inactive.vjs-playing 那条规则
-     特异性更高，会把过渡时长偷偷改成 1s，于是控制条要「慢慢浮出来」。 */
-  transition:opacity .14s linear, visibility .14s linear !important;
-}
-.stage:fullscreen.bar-idle .vjs-control-bar{
-  opacity:0 !important; visibility:hidden !important; pointer-events:none;
-}
-/* video.js 默认要「播过之后」才显示控制条。这里开播前也显示，
-   和官网播放器一样：一进来就能看到音量/进度/全屏，而不是只有一个大按钮。
-   只覆盖未开播状态，播起来之后仍走它自己的自动隐藏逻辑。 */
-.stage .video-js:not(.vjs-has-started) .vjs-control-bar{ display:flex; }
-
-/* 原生控件已由 video.js 接管，之前为了藏浏览器控件写的伪元素规则全部不再需要 */
+/* 全屏由 griffith 自己做（它把自己那层容器全屏掉），
+   字幕层在 fullscreenchange 时会挪进全屏元素里，所以这里不需要 :fullscreen 规则。
+   控制器显隐也交给 griffith，不再有 .bar-idle 这套自管逻辑。 */
 
 
 
@@ -391,7 +363,7 @@ video::cue{
   </div>
 
   <div class="stage pending" id="stage">
-    <video id="player" class="video-js vjs-default-skin vjs-big-play-centered" playsinline preload="auto" crossorigin="anonymous"></video>
+    <div id="player"></div>
     <div class="cue-layer" id="cueLayer"></div>
     <div class="notice" id="notice"></div>
     <div class="embed"><iframe id="embed" allow="autoplay; fullscreen; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
@@ -525,10 +497,8 @@ const MOVIE_NAME = (_CUR && _CUR.title) || 'My Love (2021)';
 /* ========================================================== */
 
 const stage  = document.getElementById('stage');
-/* video.js 直接接管这个已有的 <video> 元素（它会包一层 .video-js 容器），
-   元素本身不变，所以 hls.js 仍然挂同一个 tech 上 */
-const video  = document.getElementById('player');
-let player = null;
+/* 真正的 <video> 由 griffith 渲染出来，初始化完播放器后再取（见下面 MOVIE_SRC 分支） */
+let video = null;
 const titleEl= document.getElementById('filmTitle');
 /* 上次看到哪儿：按片源地址分别记 */
 const KEY = 'movie-progress:' + (MOVIE_SRC || 'draft');
@@ -640,24 +610,19 @@ if (IS_LIST) {
 } else if (MOVIE_SRC) {
   stage.classList.remove('pending');
 
-  /* ---------- video.js：控制条、全屏、音量全交给它 ----------
-     video.js 会把这个已经存在的 <video> 包进 .video-js 容器，
-     元素本身不变，所以下面 hls.js 依旧挂同一个 tech。
-     不设 poster：封面图是片单卡片的资产，播放页不放，也就没有「亮封面跳黑场」那一下。 */
-  player = window.videojs('player', {
-    controls: true,
-    preload: 'auto',
-    fill: true,
-    playsinline: true,
-    bigPlayButton: true,
-    loadingSpinner: false,          // 起播/跳转时那个白色转圈会在画面上闪一下，不要
-    controlBar: {
-      remainingTimeDisplay: false   // 显示「当前 / 总长」，不显示「剩余」
-    }
+  /* ---------- griffith（知乎的播放器）：控制条、倍速、全屏全交给它 ----------
+     片源不交给它：它自带的 hls 模块在这个直链上起不来（Worker 被 UMD 打包弄坏，
+     而且它起播前会调一次 video.load()，那一下会把 MediaSource 拆掉）。
+     所以它只负责 UI 和一个空 <video>，流由下面我们自己的 hls.js 挂上去，
+     这样才能带 startPosition 续播，不用先拉片头再 seek。 */
+  window.__griffith = window.Griffith.createPlayer(document.getElementById('player'));
+  window.__griffith.render({
+    sources: { hd: { play_url: '' } },   // 真正的地址由 hls.js 接管
+    title: MOVIE_NAME,
+    locale: 'zh-Hans',                   // 界面中文：倍速 / 画中画 / 全屏 / 音量
+    initialObjectFit: 'contain'
   });
-  window.__player = player;
-  // 皮肤默认把当前时间/总长藏起来，这行才让它们显示出来
-  player.addClass('vjs-normalise-time-controls');
+  video = document.querySelector('#player video');
 
   const isHls = /\.m3u8(\?|$)/i.test(MOVIE_SRC);
   if (isHls && window.Hls && window.Hls.isSupported()) {
@@ -707,6 +672,10 @@ if (IS_LIST) {
       });
       hls.loadSource(MOVIE_SRC);
       hls.attachMedia(video);
+      /* griffith 按下播放时会先调一次 video.load()。对 MSE 来说这一步等于把
+         MediaSource 拆掉，接着就是 MEDIA_ELEMENT_ERROR: Format error（实测必现）。
+         hls.js 自己不需要它，直接在元素上盖掉。 */
+      video.load = function () {};
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
         recoverStep = 0;
         recoverUntil = Date.now() + RECOVER_WINDOW;
@@ -731,7 +700,7 @@ if (IS_LIST) {
     build();
   } else {
     // Safari / iOS 原生支持 HLS；mp4 直链走这里
-    player.src({ src: MOVIE_SRC, type: isHls ? 'application/x-mpegURL' : 'video/mp4' });
+    video.src = MOVIE_SRC;
   }
   if (SUBTITLE) {
     const cueLayer = document.getElementById('cueLayer');
@@ -826,6 +795,20 @@ if (IS_LIST) {
     video.addEventListener('timeupdate', paint);
     video.addEventListener('seeked', paint);
 
+    // 控制条是播放器底部一条通栏。小窗口（手机竖屏）里它压在画面上，
+    // 按高度把它量出来，字幕得抬到它上面，否则和进度条叠在一起。
+    const controlBarHeight = () => {
+      const pEl = document.getElementById('player');
+      if (!pEl) return 0;
+      const pb = pEl.getBoundingClientRect().bottom;
+      let h = 0;
+      pEl.querySelectorAll('div').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width > pEl.clientWidth * 0.55 && r.height > 24 && r.height < 120 &&
+            Math.abs(r.bottom - pb) < 4 && r.height > h) h = r.height;
+      });
+      return h;
+    };
     // 字幕定位：bottom 贴「画面」底部（不是 stage 底部）。
     // 宽银幕片源在 16:9 屏上会留上下黑边，按画面实际显示区算，避免字幕掉到黑边外。
     const placeCue = () => {
@@ -834,16 +817,20 @@ if (IS_LIST) {
       const ar = video.videoWidth / video.videoHeight;
       const contentH = Math.min(vh, vw / ar);   // 画面实际高度
       const bar = (vh - contentH) / 2;          // 上下黑边高度
-      cueLayer.style.bottom = Math.round(bar + contentH * 0.055 - 20) + 'px';
+      const base = bar + contentH * 0.055 - 20;
+      cueLayer.style.bottom = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
     };
     video.addEventListener('loadedmetadata', placeCue);
+    video.addEventListener('play', placeCue);     // 控制条是起播后才渲染出来的，这时再量一次高度
     window.addEventListener('resize', placeCue);
     ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => { placeCue(); syncSubMode(); }));
     if (window.ResizeObserver) new ResizeObserver(placeCue).observe(video);
     placeCue();
     // timeupdate 只有 4Hz，而且视频缓冲卡顿时会停；用 rAF 补一层，保证字幕始终跟得上
+    let frame = 0;
     (function tick() {
       if (!video.paused) paint();
+      if (++frame % 60 === 0) placeCue();   // 约每秒校准一次位置（控制条出现/尺寸变化）
       requestAnimationFrame(tick);
     })();
 
@@ -906,106 +893,82 @@ document.getElementById('reset').addEventListener('click', () => {
 // 但真正全屏的是 .stage —— 自绘字幕层在 stage 里，只全屏播放器会把字幕留在页面外。
 // iPhone 只支持 video 元素原生全屏，走 webkitEnterFullscreen。
 const inFullscreen = () => !!(
-  document.fullscreenElement || document.webkitFullscreenElement || video.webkitDisplayingFullscreen
+  document.fullscreenElement || document.webkitFullscreenElement || (video && video.webkitDisplayingFullscreen)
 );
+
+/* 全屏交给 griffith 自己：它把自己那层容器全屏掉，图标 / 状态 / 退出才是对的。
+   我们只在旁边做一件事：把自绘字幕层搬进那个全屏元素里，
+   否则字幕层是它的兄弟节点，全屏时会被关在外面（就是「全屏没字幕」）。 */
+const fsButton = () => {
+  const els = document.querySelectorAll('#player [aria-label]');
+  for (let i = 0; i < els.length; i++) {
+    if (/全屏/.test(els[i].getAttribute('aria-label') || '')) return els[i];
+  }
+  return null;
+};
 const enterFullscreen = () => {
+  const btn = fsButton();
+  if (btn) return btn.click();                       // 走它自己的按钮，图标状态才同步
   if (stage.requestFullscreen) return stage.requestFullscreen();
-  if (stage.webkitRequestFullscreen) return stage.webkitRequestFullscreen.call(stage);
-  if (video.webkitEnterFullscreen) return video.webkitEnterFullscreen();   // iPhone / iPad Safari
+  if (video && video.webkitEnterFullscreen) return video.webkitEnterFullscreen();   // iPhone / iPad Safari
 };
 const exitFullscreen = () => {
   if (document.exitFullscreen) return document.exitFullscreen();
   if (document.webkitExitFullscreen) return document.webkitExitFullscreen.call(document);
-  if (video.webkitExitFullscreen) return video.webkitExitFullscreen();     // iPhone / iPad Safari
+  if (video && video.webkitExitFullscreen) return video.webkitExitFullscreen();
 };
-/* 把 video.js 的全屏接口接到 stage 上：控制条按钮点下去调的是
-   player.requestFullscreen()，isFullscreen() 则决定图标和「再点一次是退出」。 */
-player.isFullscreen = inFullscreen;
-player.requestFullscreen = () => { enterFullscreen(); return Promise.resolve(); };
-player.exitFullscreen = () => { exitFullscreen(); return Promise.resolve(); };
 
-/* 页面下方那个 Fullscreen 按钮：普通状态下用它进全屏。
-   全屏里它是不可见的（bar 不在全屏元素里），退出走 video.js 控制条上
-   那个原生按钮（或 Esc / F），不再另挂一个浮层按钮。 */
+/* 全屏元素在 #player 里面，而字幕层和提示条都是它的兄弟节点，
+   全屏时会被关在外面（表现为「全屏没字幕」）。跟着搬进去，退出再搬回来。 */
+const overlays = [document.getElementById('cueLayer'), document.getElementById('notice')];
+const keepOverlaysReachable = () => {
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  const playerEl = document.getElementById('player');
+  const host = (fsEl && playerEl && playerEl.contains(fsEl)) ? fsEl : stage;
+  overlays.forEach((el) => { if (el && el.parentElement !== host) host.appendChild(el); });
+};
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
+
+/* 页面下方那个 Fullscreen 按钮 */
 document.getElementById('fs').addEventListener('click', () => {
   if (inFullscreen()) exitFullscreen(); else enterFullscreen();
 });
-/* 浏览器真实全屏状态变了，通知 video.js 更新图标。
-   图标是靠 `.video-js.vjs-fullscreen` 这个类切的（皮肤里 .vjs-fullscreen 才用
-   f109 那个「退出全屏」字形），而 video.js 只在它自己把播放器元素全屏时才加这个类，
-   我们全屏的是 stage，所以得自己同步。 */
-const syncFullscreenChrome = () => {
-  player.el_.classList.toggle('vjs-fullscreen', inFullscreen());
-  player.trigger('fullscreenchange');
-  /* 进全屏先把控制条亮出来并开始计时；退出时清掉我们自己的隐藏状态，
-     把显隐交还给 video.js（窗口模式下它那套是正常的）。 */
-  if (inFullscreen()) {
-    showBar();
-  } else {
-    clearTimeout(barIdleTimer);
-    stage.classList.remove('bar-idle');
-  }
-};
-['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => {
-  document.addEventListener(ev, syncFullscreenChrome);
-});
 
-/* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当作“再次点击它”。
-   video.js 的控制条按钮本身是 <button>，点完全屏按钮后焦点留在它身上，
-   全屏里按空格就被当成「再点一次全屏」，所以这里一并处理。 */
+/* 按钮点完立刻失焦：焦点若留在按钮上，空格会被浏览器当成“再次点击它” */
 document.querySelectorAll('.bar .btn').forEach((el) => {
   el.addEventListener('click', () => el.blur());
 });
-player.el_.addEventListener('click', (e) => {
-  const btn = e.target.closest && e.target.closest('button');
-  if (btn) btn.blur();
-});
 
-/* ---------- 控制条显隐：全屏时完全由我们自己管 ----------
-   之前交给 video.js 那套「用户活动」判断，全屏切换后它的内部标志和实际类名会不一致，
-   表现就是控制条收起之后怎么动鼠标都不出来（要等很久偶然动一下才恢复）。
-   现在：
-   - 全屏时用 .bar-idle 这个类直接控显隐（CSS 里强制覆盖 video.js 的 opacity/visibility）；
-   - 事件挂在 window 捕获阶段，全屏前后、鼠标在视频上方还是在底部控制条上方都收得到；
-   - 不用 requestAnimationFrame 节流：窗口全屏/页面失焦时 rAF 会被浏览器挂起，
-     一旦挂起「已排队」标志永远不复位，后面的移动就全被忽略 —— 这正是卡死的一种可能；
-   - 暂停时、鼠标在控制条上、菜单打开时都不收。 */
-const BAR_IDLE_MS = 2500;
-let barIdleTimer;
-const hideBar = () => {
-  if (!inFullscreen() || video.paused) return;
-  if (player.el_.querySelector('.vjs-control-bar:hover')) return;
-  if (player.el_.querySelector('.vjs-menu.vjs-lock-showing')) return;   // 设置菜单开着
-  stage.classList.add('bar-idle');
-};
-const showBar = () => {
-  if (stage.classList.contains('bar-idle')) stage.classList.remove('bar-idle');
-  if (!player.userActive()) player.userActive(true);   // 让 video.js 内部状态跟着别落后
-  clearTimeout(barIdleTimer);
-  barIdleTimer = setTimeout(hideBar, BAR_IDLE_MS);
-};
-['mousemove', 'pointermove', 'pointerrawupdate', 'mouseover', 'pointerdown', 'wheel', 'touchstart', 'keydown']
-  .forEach((ev) => window.addEventListener(ev, showBar, { capture: true, passive: true }));
-video.addEventListener('play', showBar);
-video.addEventListener('pause', () => {
-  clearTimeout(barIdleTimer);
-  stage.classList.remove('bar-idle');    // 暂停时常驻，和原生一样
-});
-
-// 键盘
-document.addEventListener('keydown', (e) => {
-  if (!video.src) return;
+/* 键盘：griffith 自己也绑了空格/箭头，但它的快捷键只在它的容器拿到焦点时才生效，
+   全屏进出之后焦点会丢到 body 上，那时按空格就没反应了。
+   所以这里在 window 捕获阶段先接住，然后 stopPropagation 挡住它那份，避免按一次跳两下。 */
+window.addEventListener('keydown', (e) => {
+  if (!video) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  // 焦点若停在某个按钮上，空格会被浏览器当成“点它”，先让它失焦再用自己的逻辑
+  // 焦点若停在某个按钮上，空格会被浏览器当成“点它”，先失焦
   const focused = document.activeElement;
   if (focused && focused.tagName === 'BUTTON') focused.blur();
-  if (e.code === 'Space' || e.key === 'k') { e.preventDefault(); e.stopPropagation(); video.paused ? video.play() : video.pause(); }
-  if (e.key === 'ArrowRight') { e.preventDefault(); video.currentTime = Math.min(video.duration || 0, video.currentTime + 5); }
-  if (e.key === 'ArrowLeft')  { e.preventDefault(); video.currentTime = Math.max(0, video.currentTime - 5); }
+
+  if (e.code === 'Space' || e.key === 'k') {
+    e.preventDefault(); e.stopPropagation();
+    video.paused ? video.play() : video.pause();
+    return;
+  }
+  if (e.key === 'ArrowRight') {
+    e.preventDefault(); e.stopPropagation();
+    video.currentTime = Math.min(video.duration || 0, video.currentTime + 5);
+    return;
+  }
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault(); e.stopPropagation();
+    video.currentTime = Math.max(0, video.currentTime - 5);
+    return;
+  }
   if (e.key === 'f' || e.key === 'F') {
+    e.preventDefault(); e.stopPropagation();
     if (inFullscreen()) exitFullscreen(); else enterFullscreen();
   }
-});
+}, true);
 
 // 小提示
 let flashTimer;
