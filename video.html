@@ -959,7 +959,7 @@ const syncVideoLayer = (force) => {
    所以先清空、强制布局、再设回去。刷新后第一次进全屏最容易踩到 —— 那一层还是按
    窗口尺寸建的，全屏后直接被拉伸（画面压扁），因此 0.26s 和 0.9s 各重建一次。 */
 let relayerTimers = [];
-const relayerVideo = () => {
+const relayerVideo = (withRepaint) => {
   if (!video) return;
   relayerTimers.forEach(clearTimeout);
   relayerTimers = [];
@@ -967,14 +967,29 @@ const relayerVideo = () => {
   video.style.transform = 'none';
   void video.offsetWidth;
   [260, 900].forEach((ms) => relayerTimers.push(setTimeout(() => syncVideoLayer(true), ms)));
+  if (withRepaint) relayerTimers.push(setTimeout(forceRepaint, 420));
+};
+
+/* 视频在换尺寸后只重排、不重绘时，整块画面会沿用旧的绘制结果被拉伸 —— 纵向被压扁，
+   而且「刷新后第一次进全屏」最明显（之后的进出已经重建过，所以看着正常）。
+   单纯改 video 的样式修不好这种残留，得让播放器整棵子树重绘一次：隐藏两帧再显示，
+   浏览器会丢掉旧的光栅结果、按当前尺寸重建。两帧≈32ms，肉眼只是一瞬，比一直压扁强。 */
+let repaintTimer = 0;
+const forceRepaint = () => {
+  if (!stage) return;
+  stage.style.visibility = 'hidden';
+  void stage.offsetWidth;
+  requestAnimationFrame(() => requestAnimationFrame(() => { stage.style.visibility = ''; }));
+  clearTimeout(repaintTimer);
+  repaintTimer = setTimeout(() => { stage.style.visibility = ''; }, 400);  // 后台标签下 rAF 不跑，兜底
 };
 ['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => {
   document.addEventListener(ev, (e) => {
     if (e.target === video) syncVideoLayer();
   }, true);
 });
-['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, relayerVideo));
-window.addEventListener('resize', relayerVideo);
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => relayerVideo(true)));
+window.addEventListener('resize', () => relayerVideo(false));
 if (video) syncVideoLayer();
 /* 视频是 griffith 异步插进来的，刚进来时 video 可能还是 null，稍后再补一次 */
 const layerTick = setInterval(() => {
