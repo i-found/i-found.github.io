@@ -202,13 +202,8 @@ video::cue{
 }
 .cue-layer.show{opacity:1;}
 /* 全屏由 griffith 自己做（它把自己那层容器全屏掉），
-   字幕层在 fullscreenchange 时会挪进全屏元素里，所以这里不需要 :fullscreen 规则。 */
-
-/* 控制条显隐由下面的 wakeBar 接管：真动了鼠标才亮，停手 2.5 秒收起。
-   griffith 自己的规则是「鼠标在播放器里就一直挂着」，光标不动也永不收起，
-   而且字幕层一出现一消失会让它在光标处重算悬停，进度条就跟着字幕一起闪。 */
-.stage[data-bar="off"] [data-gbar]{ opacity:0 !important; visibility:hidden !important; }
-.stage[data-bar="on"]  [data-gbar]{ opacity:1 !important; visibility:visible !important; }
+   字幕层在 fullscreenchange 时会挪进全屏元素里，所以这里不需要 :fullscreen 规则。
+   控制器显隐也交给 griffith，不再有 .bar-idle 这套自管逻辑。 */
 
 
 
@@ -758,18 +753,8 @@ if (IS_LIST) {
       return out.sort((x, y) => x.s - y.s);
     };
 
-    /* 字幕层盖在画面上，DOM 一改 Chrome 就会在光标处重算一次悬停，
-       并给播放器补发 pointermove/mousemove——那会把控制条叫出来。
-       所以只在内容真的变了才写，别每帧都碰 DOM。 */
-    let lastCue = null;
-    const setCueText = (s) => {
-      if (s === lastCue) return;
-      lastCue = s;
-      cueLayer.textContent = s;
-    };
-
     const paint = () => {
-      if (!cueOn || !cues.length) { setCueText(''); return; }
+      if (!cueOn || !cues.length) { cueLayer.textContent = ''; return; }
       const t = video.currentTime;
       let lo = 0, hi = cues.length - 1, k = -1;
       while (lo <= hi) {                 // 二分找最后一条已开始的字幕
@@ -780,7 +765,7 @@ if (IS_LIST) {
       for (let i = Math.max(0, k - 4); i <= k; i++) {
         if (cues[i].s <= t && t < cues[i].e) s += (s ? '\n' : '') + cues[i].text;
       }
-      setCueText(s);
+      cueLayer.textContent = s;
     };
 
     const getSub = (u) => fetch(u, { mode: 'cors' })
@@ -822,9 +807,7 @@ if (IS_LIST) {
       const contentH = Math.min(vh, vw / ar);   // 画面实际高度
       const bar = (vh - contentH) / 2;          // 上下黑边高度
       const base = bar + contentH * 0.055 - 20;
-      const next = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
-      if (cueLayer.style.bottom === next) return;   // 没变就别写，省得白惊动一次布局
-      cueLayer.style.bottom = next;
+      cueLayer.style.bottom = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
     };
     video.addEventListener('loadedmetadata', placeCue);
     video.addEventListener('play', placeCue);     // 控制条是起播后才渲染出来的，这时再量一次高度
@@ -904,78 +887,26 @@ const keepOverlaysReachable = () => {
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
 
-/* ---------- 控制条显隐 ----------
-   griffith 的规则是「鼠标在播放器里就一直显示」：它的可见条件是
-   「暂停 || 刚动过 || 鼠标悬停」，而悬停只有真的移出播放器才清零。
-   全屏时光标几乎总在画面里，所以它根本不收；再加上字幕层一出现一消失，
-   Chrome 会在光标位置重算一次悬停，把假的「进入 / 离开」递给播放器，
-   进度条就跟着字幕一起冒出来、一起消失。
-   这里不再让它决定：找到它那条底栏，用 .stage[data-bar] 直接压住，
-   真的动了鼠标才亮，停手 2.5 秒收起，字幕怎么变都不影响。 */
-let barTimer = 0;
-/* 底栏不只是一个 div（griffith 套了好几层），满足条件的全都打标，
-   这样它内部哪一层在控制显隐都压得住，容器重建后重新扫一遍也不会漏。 */
-const findBar = () => {
+/* griffith 在画面最底下还留了一条 3~4px 的迷你进度条（控制条收起时最显眼），
+   它和完整控制条里那条带时间的进度条是两套东西，功能重复，贴着画面边缘也难看，
+   这里直接不显示。只认「很薄 + 通栏 + 严丝合缝贴底边」的，控制条里的进度条不贴边，碰不到。 */
+const hideMiniBar = () => {
   const p = document.getElementById('player');
   if (!p) return;
   const pr = p.getBoundingClientRect();
   if (!pr.width) return;
   p.querySelectorAll('div').forEach((el) => {
+    if (el.hasAttribute('data-gthin')) return;
     const r = el.getBoundingClientRect();
-    const hit = r.height >= 36 && r.height <= 130             // 底栏那一类高度
-             && r.width >= pr.width * 0.9                     // 横向铺满
-             && Math.abs(r.bottom - pr.bottom) <= 6           // 贴着底边
-             && !!el.querySelector('[role="slider"],[aria-label]');   // 里面有进度条
-    // 只加不删：控制条收起时它自己的尺寸会变，一处漏标就会下次压不住
-    if (hit && !el.hasAttribute('data-gbar')) el.setAttribute('data-gbar', '');
+    if (r.height > 0 && r.height <= 6 && r.width >= pr.width * 0.6 &&
+        Math.abs(r.bottom - pr.bottom) <= 2) {
+      el.setAttribute('data-gthin', '');
+      el.style.setProperty('display', 'none', 'important');
+    }
   });
 };
-/* 样式直接写 inline !important：griffith 自己也在写这三个属性，
-   走 <style> 规则偶尔会被它的过渡打断（表现为忽明忽暗），内联最硬。 */
-const setBar = (on) => {
-  stage.setAttribute('data-bar', on ? 'on' : 'off');
-  findBar();                       // 全屏进出后容器可能换掉，顺手重新认一次
-  document.querySelectorAll('#player [data-gbar]').forEach((el) => {
-    el.style.setProperty('transition', 'none', 'important');
-    el.style.setProperty('visibility', on ? 'visible' : 'hidden', 'important');
-    el.style.setProperty('opacity', on ? '1' : '0', 'important');
-  });
-};
-let lastMoveAt = -1e9;
-const wakeBar = () => {
-  lastMoveAt = performance.now();
-  setBar(true);
-  clearTimeout(barTimer);
-  /* 播放、暂停一个规矩：动过手就露，停手 2.5 秒收起。
-     中间那个大播放按钮还在，暂停时不会没得点。 */
-  barTimer = setTimeout(() => setBar(false), 2500);
-};
-/* 兜底：不管是谁的什么事件把控制条叫出来了，只要最近 2.5 秒没有真实鼠标位移，
-   一律收回去。重复调用只是重写同样的值，幂等。 */
-setInterval(() => {
-  if (performance.now() - lastMoveAt > 2500) setBar(false);
-}, 400);
-/* 只有「光标真的换了位置」才算用户在动鼠标。
-   字幕层盖在画面上，它一出现一消失，Chrome 会在光标处补一次
-   pointermove / mousemove（isTrusted 是真、movement 为 0、坐标没变），
-   不筛掉的话字幕每闪一次就把控制条重新叫出来，看起来就是「常显」。 */
-let lastX = -1, lastY = -1;
-stage.addEventListener('pointermove', (e) => {
-  if (!e.isTrusted) return;
-  const moved = e.clientX !== lastX || e.clientY !== lastY;
-  lastX = e.clientX; lastY = e.clientY;
-  if (!moved) return;
-  wakeBar();
-}, true);
-stage.addEventListener('pointerdown', (e) => {
-  if (e.isTrusted) { lastX = e.clientX; lastY = e.clientY; wakeBar(); }
-}, true);
-/* play / pause / seeked 不冒泡，用捕获阶段接；这样不用等 video 建好 */
-['play', 'pause', 'seeked', 'loadedmetadata', 'canplay'].forEach((ev) => {
-  document.addEventListener(ev, (e) => {
-    if (e.target && e.target.tagName === 'VIDEO') wakeBar();
-  }, true);
-});
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, hideMiniBar));
+setInterval(hideMiniBar, 800);      // 它随控制条显隐重建，隔一会儿补一刀
 
 /* 页面下方那个 Fullscreen 按钮 */
 document.getElementById('fs').addEventListener('click', () => {
