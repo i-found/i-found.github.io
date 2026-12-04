@@ -902,7 +902,7 @@ if (IS_LIST) {
 document.getElementById('reset').addEventListener('click', () => {
   localStorage.removeItem(KEY);
   video.currentTime = 0;
-  video.play().catch(() => {});
+  if (video.paused) togglePlay();      // 走它自己的按钮，中间那个播放图标才会消失
 });
 
 // 全屏：用 video.js 控制条上那个原生按钮（位置、图标、悬停态都是它的），
@@ -957,7 +957,20 @@ document.querySelectorAll('.bar .btn').forEach((el) => {
 
 /* 键盘：griffith 自己也绑了空格/箭头，但它的快捷键只在它的容器拿到焦点时才生效，
    全屏进出之后焦点会丢到 body 上，那时按空格就没反应了。
-   所以这里在 window 捕获阶段先接住，然后 stopPropagation 挡住它那份，避免按一次跳两下。 */
+   所以这里在 window 捕获阶段先接住，然后 stopPropagation 挡住它那份，避免按一次跳两下。
+   注意播放/暂停不能直接对 <video> 调 play()：griffith 中间那个大播放图标和控制条
+   只认它自己的点击事件，直接改 video 会「画面动了但图标不消失」。
+   所以走「点一下画面」，让它内部状态跟着变。 */
+const togglePlay = () => {
+  if (!video) return;
+  const r = video.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const el = document.elementFromPoint(x, y) || video;
+  el.dispatchEvent(new MouseEvent('click', {
+    bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0
+  }));
+};
+
 window.addEventListener('keydown', (e) => {
   if (!video) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -967,7 +980,7 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'Space' || e.key === 'k') {
     e.preventDefault(); e.stopPropagation();
-    video.paused ? video.play() : video.pause();
+    togglePlay();
     return;
   }
   if (e.key === 'ArrowRight') {
