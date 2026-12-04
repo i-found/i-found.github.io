@@ -941,27 +941,29 @@ const keepOverlaysReachable = () => {
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
 
 /* 图层状态跟着播放状态走：
-   播放中把 <video> 提升成独立合成层，外加 0.5px 圆角 —— 带圆角（mask）的层不允许
-   被选作硬件覆盖层（overlay plane），这是唯一能稳定挡住它的手段：容器上的
-   contain:paint / 各种透明覆盖层都拦不住（透明内容不构成遮挡，合成器照样提升视频，
-   自绘字幕就被整块盖掉，「进度条一收起字幕就没了、鼠标一动又回来」）。
-   暂停时清掉圆角和提升 —— 提升后的层在换尺寸（全屏进出）时，暂停帧会按旧尺寸重绘，
-   几秒后画面就被压扁。这是 200e5de 修过的问题。
-   注意圆角有副作用：全屏进出时若这一层没按新尺寸重建，旧 mask 被拉伸，播放中画面
-   也会被压扁。所以尺寸一变就先清空圆角、等布局稳定后再设回去（见 relayerVideo）。 */
+   播放中把 <video> 提升成独立合成层，并挂一条恒等滤镜。Chromium 不允许带 filter 的层
+   被选作硬件覆盖层（overlay plane），这一层画在所有网页内容之上，会把自绘字幕整块盖掉
+   ——「全屏下进度条一收起字幕就没了、鼠标一动又回来」就是它。容器上的 contain:paint、
+   透明覆盖层都拦不住（透明不构成遮挡）。
+   为什么不用 0.5px 圆角：带 mask 的层同样不能 overlay，但 mask 是按尺寸缓存的，
+   进出全屏换尺寸时旧 mask 被拉伸，画面会被压扁（回退过两次）。filter 在合成时实时
+   应用、不缓存几何，换尺寸不会变形。取 opacity(1) 是因为它只碰 alpha，
+   任何驱动上都不会变色或花屏。 */
 const syncVideoLayer = (force) => {
   if (!video) return;
-  video.style.transform = video.paused ? 'none' : 'translateZ(0)';
-  const want = video.paused ? '' : '.5px';
-  if (force || video.style.borderRadius !== want) video.style.borderRadius = want;
+  const playing = !video.paused;
+  video.style.transform = playing ? 'translateZ(0)' : 'none';
+  if (video.style.borderRadius) video.style.borderRadius = '';   // 清掉旧版残留
+  const want = playing ? 'opacity(1)' : '';
+  if (force || video.style.filter !== want) video.style.filter = want;
 };
 
-/* 进出全屏 / 窗口缩放后，video 的层必须按新尺寸重建一次，不然带 mask 的旧光栅会被
-   拉伸 —— 画面被压扁。写同一个值不会触发重绘，所以先清空、强制布局、再设回去。 */
+/* 进出全屏 / 窗口缩放后重建一次视频层：写同一个值不会触发重绘，旧状态会赖着不走，
+   所以先清空、强制布局、再设回去。 */
 let relayerTimer = 0;
 const relayerVideo = () => {
   if (!video) return;
-  video.style.borderRadius = '';
+  video.style.filter = '';
   void video.offsetWidth;
   clearTimeout(relayerTimer);
   relayerTimer = setTimeout(() => syncVideoLayer(true), 260);
