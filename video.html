@@ -100,7 +100,7 @@ html.is-list #playerView{display:none;}
    把视频留在普通图层里。 */
 .stage .video-shield{
   position:absolute; inset:0; z-index:1;
-  background:rgba(0,0,0,.002);
+  background:rgba(0,0,0,.01);
   pointer-events:none;
   transform:translateZ(0);
   -webkit-transform:translateZ(0);
@@ -937,10 +937,16 @@ const keepOverlaysReachable = () => {
 /* 图层状态跟着播放状态走：
    播放中把 <video> 提升成独立合成层（挡住硬件覆盖层，自绘字幕才压得上去）；
    暂停时取消提升 —— 提升后的层在换尺寸（全屏进出）时，暂停帧会按旧尺寸重绘，
-   几秒后画面就被压扁。这是 200e5de 修过的问题，回退时又被带回来了。 */
+   几秒后画面就被压扁。这是 200e5de 修过的问题，回退时又被带回来了。
+   另外播放时给一个 0.5px 圆角：全屏下 Chrome 会把 <video> 直接交给显卡输出
+   （overlay plane），它画在所有网页内容之上，自绘字幕就被整块盖住 —— 全屏时
+   「进度条一收起字幕就没了、鼠标一动又回来」正是这个。带圆角的层不允许被选作
+   overlay 候选，肉眼看不出这 0.5px，但能逼视频留在普通合成层里。 */
 const syncVideoLayer = () => {
   if (!video) return;
-  video.style.transform = video.paused ? 'none' : 'translateZ(0)';
+  const playing = !video.paused;
+  video.style.transform = playing ? 'translateZ(0)' : 'none';
+  video.style.borderRadius = playing ? '.5px' : '';
 };
 ['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => {
   document.addEventListener(ev, (e) => {
@@ -955,6 +961,9 @@ const layerTick = setInterval(() => {
   syncVideoLayer();
   clearInterval(layerTick);
 }, 300);
+/* griffith 在进出全屏、切码率时会重写 video 的内联样式，圆角/图层提升会被冲掉，
+   而 overlay 判定是实时的 —— 丢了就又盖住字幕。这里低频补一下，值没变时无副作用。 */
+setInterval(syncVideoLayer, 1500);
 
 /* griffith 在画面最底下还留了一条 3~4px 的迷你进度条（控制条收起时最显眼），
    它和完整控制条里那条带时间的进度条是两套东西，功能重复，贴着画面边缘也难看，
