@@ -941,24 +941,38 @@ const keepOverlaysReachable = () => {
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
 
 /* 图层状态跟着播放状态走：
-   播放中把 <video> 提升成独立合成层（挡住硬件覆盖层，自绘字幕才压得上去）；
-   暂停时取消提升 —— 提升后的层在换尺寸（全屏进出）时，暂停帧会按旧尺寸重绘，
-   几秒后画面就被压扁。这是 200e5de 修过的问题，回退时又被带回来了。
-   拒绝 overlay 交给 CSS 的 contain:paint（见 .stage 规则），不碰 video 自身的样式：
-   给 video 加圆角/mask 会建一个带 mask 的层，全屏换尺寸时同样按旧尺寸光栅化，
-   播放中画面也会被压扁（2026-12 反馈的「又压缩画面」）。 */
-const syncVideoLayer = () => {
+   播放中把 <video> 提升成独立合成层，外加 0.5px 圆角 —— 带圆角（mask）的层不允许
+   被选作硬件覆盖层（overlay plane），这是唯一能稳定挡住它的手段：容器上的
+   contain:paint / 各种透明覆盖层都拦不住（透明内容不构成遮挡，合成器照样提升视频，
+   自绘字幕就被整块盖掉，「进度条一收起字幕就没了、鼠标一动又回来」）。
+   暂停时清掉圆角和提升 —— 提升后的层在换尺寸（全屏进出）时，暂停帧会按旧尺寸重绘，
+   几秒后画面就被压扁。这是 200e5de 修过的问题。
+   注意圆角有副作用：全屏进出时若这一层没按新尺寸重建，旧 mask 被拉伸，播放中画面
+   也会被压扁。所以尺寸一变就先清空圆角、等布局稳定后再设回去（见 relayerVideo）。 */
+const syncVideoLayer = (force) => {
   if (!video) return;
   video.style.transform = video.paused ? 'none' : 'translateZ(0)';
-  /* 清掉旧版本留在内联样式上的圆角 */
-  if (video.style.borderRadius) video.style.borderRadius = '';
+  const want = video.paused ? '' : '.5px';
+  if (force || video.style.borderRadius !== want) video.style.borderRadius = want;
+};
+
+/* 进出全屏 / 窗口缩放后，video 的层必须按新尺寸重建一次，不然带 mask 的旧光栅会被
+   拉伸 —— 画面被压扁。写同一个值不会触发重绘，所以先清空、强制布局、再设回去。 */
+let relayerTimer = 0;
+const relayerVideo = () => {
+  if (!video) return;
+  video.style.borderRadius = '';
+  void video.offsetWidth;
+  clearTimeout(relayerTimer);
+  relayerTimer = setTimeout(() => syncVideoLayer(true), 260);
 };
 ['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => {
   document.addEventListener(ev, (e) => {
     if (e.target === video) syncVideoLayer();
   }, true);
 });
-['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, syncVideoLayer));
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, relayerVideo));
+window.addEventListener('resize', relayerVideo);
 if (video) syncVideoLayer();
 /* 视频是 griffith 异步插进来的，刚进来时 video 可能还是 null，稍后再补一次 */
 const layerTick = setInterval(() => {
@@ -966,6 +980,9 @@ const layerTick = setInterval(() => {
   syncVideoLayer();
   clearInterval(layerTick);
 }, 300);
+/* griffith 切码率/进出全屏时会重写 video 的内联样式，圆角丢了 overlay 判定立刻翻回去，
+   字幕又被盖住。低频补一下：值没变时不写，不会触发重绘。 */
+setInterval(() => syncVideoLayer(), 1500);
 
 /* griffith 在画面最底下还留了一条 3~4px 的迷你进度条（控制条收起时最显眼），
    它和完整控制条里那条带时间的进度条是两套东西，功能重复，贴着画面边缘也难看，
