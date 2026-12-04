@@ -941,6 +941,24 @@ player.el_.addEventListener('click', (e) => {
   if (btn) btn.blur();
 });
 
+/* 控制条「反应慢」/ 刚进全屏怎么动都不出来：
+   video.js 只在自己那层元素上收 mousemove 来判断用户活动，全屏切换那一下
+   这条链路会有 100~200ms 的延迟（实测 opacity 0,0,0,0,0,0.34,0.93,1），
+   窗口全屏刚接管时偶尔干脆收不到。
+   这里在 document 上兜一层：鼠标一动就立刻把它切成 user-active。 */
+let wakePending = false;
+const wakeControls = () => {
+  if (wakePending) return;
+  wakePending = true;
+  requestAnimationFrame(() => {
+    wakePending = false;
+    if (!player.userActive()) player.userActive(true);
+  });
+};
+['mousemove', 'pointermove', 'mousedown', 'wheel', 'touchstart'].forEach((ev) => {
+  document.addEventListener(ev, wakeControls, { passive: true });
+});
+
 // 键盘
 document.addEventListener('keydown', (e) => {
   if (!video.src) return;
