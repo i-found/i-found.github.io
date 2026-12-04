@@ -192,7 +192,9 @@ video::cue{
   -webkit-text-stroke:0.7px rgba(0,0,0,.55);
   paint-order:stroke fill;
   white-space:pre-line;
-  opacity:0; transition:opacity .16s ease;
+  opacity:0;
+  /* bottom 也给个短过渡：元数据到达、进出全屏时位置会变，瞬移一格很扎眼 */
+  transition:opacity .16s ease, bottom .2s ease;
   z-index:4;
   /* 全屏时 video 会被提升为独立硬件合成层，字幕层必须同样提升，
      否则会被压在视频下面：表现为字幕时有时无，只有鼠标移动触发重绘时才短暂出现 */
@@ -818,12 +820,21 @@ if (IS_LIST) {
     // 宽银幕片源在 16:9 屏上会留上下黑边，按画面实际显示区算，避免字幕掉到黑边外。
     const placeCue = () => {
       const vw = video.clientWidth, vh = video.clientHeight;
-      if (!vw || !vh || !video.videoWidth || !video.videoHeight) return;
+      if (!vw || !vh || !video.videoWidth || !video.videoHeight) return false;
       const ar = video.videoWidth / video.videoHeight;
       const contentH = Math.min(vh, vw / ar);   // 画面实际高度
       const bar = (vh - contentH) / 2;          // 上下黑边高度
       const base = bar + contentH * 0.055 - 20;
-      cueLayer.style.bottom = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
+      const next = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
+      if (cueLayer.style.bottom !== next) cueLayer.style.bottom = next;
+      /* 元数据没到之前（videoWidth 还是 0）算不出位置，此时字幕层停在 CSS 的 7%。
+         片头就有字幕的片子会先按 7% 显示，等元数据到了再改成算出来的值 —— 当着人跳一下。
+         所以位置算准之前先不显示，算准之后才淡入。 */
+      if (!cueLayer.hasAttribute('data-placed')) {
+        cueLayer.setAttribute('data-placed', '');
+        if (cueOn) cueLayer.classList.add('show');
+      }
+      return true;
     };
     video.addEventListener('loadedmetadata', placeCue);
     video.addEventListener('play', placeCue);     // 控制条是起播后才渲染出来的，这时再量一次高度
@@ -841,10 +852,11 @@ if (IS_LIST) {
 
     subBtn.style.display = '';
     subBtn.setAttribute('aria-pressed', String(cueOn));
-    cueLayer.classList.toggle('show', cueOn);
+    /* 位置还没算准（data-placed 未设）就先不显示，等 placeCue 成功了再淡入 */
+    if (cueOn && cueLayer.hasAttribute('data-placed')) cueLayer.classList.add('show');
     subBtn.addEventListener('click', () => {
       cueOn = !cueOn;
-      cueLayer.classList.toggle('show', cueOn);
+      cueLayer.classList.toggle('show', cueOn && cueLayer.hasAttribute('data-placed'));
       paint();
       syncSubMode();          // 全屏状态下同步原生轨道的开关
       subBtn.setAttribute('aria-pressed', String(cueOn));
