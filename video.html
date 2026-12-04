@@ -87,9 +87,10 @@ html.is-list #playerView{display:none;}
 /* 片源比 16:9 略高/略宽时留极窄黑边，不拉伸画面 */
 /* translateZ 那条不是装饰：播放中的 <video> 会被 Chrome 提到硬件覆盖层（overlay plane），
    绘制在所有网页内容之上，封面和自绘字幕都会被它盖住（表现为字幕时有时无、封面压不住黑场）。
-   加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。 */
+   加一个合成层把它按回普通图层，才能让上层元素正常叠在画面之上。
+   但「暂停 + 独立合成层 + 换尺寸」会让暂停帧按旧尺寸重绘，画面被压扁，
+   所以只在播放中提升图层，暂停时交回普通图层（transform 由脚本按状态切）。 */
 .stage video{
-  transform: translateZ(0);
   z-index:0;
 }
 /* 未配置直链时的占位 */
@@ -887,6 +888,28 @@ const keepOverlaysReachable = () => {
 };
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepOverlaysReachable));
 
+/* 图层状态跟着播放状态走：
+   播放中把 <video> 提升成独立合成层（挡住硬件覆盖层，自绘字幕才压得上去）；
+   暂停时取消提升 —— 提升后的层在换尺寸（全屏进出）时，暂停帧会按旧尺寸重绘，
+   几秒后画面就被压扁。这是 200e5de 修过的问题，回退时又被带回来了。 */
+const syncVideoLayer = () => {
+  if (!video) return;
+  video.style.transform = video.paused ? 'none' : 'translateZ(0)';
+};
+['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => {
+  document.addEventListener(ev, (e) => {
+    if (e.target === video) syncVideoLayer();
+  }, true);
+});
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, syncVideoLayer));
+if (video) syncVideoLayer();
+/* 视频是 griffith 异步插进来的，刚进来时 video 可能还是 null，稍后再补一次 */
+const layerTick = setInterval(() => {
+  if (!video) { video = document.querySelector('#player video'); if (!video) return; }
+  syncVideoLayer();
+  clearInterval(layerTick);
+}, 300);
+
 /* griffith 在画面最底下还留了一条 3~4px 的迷你进度条（控制条收起时最显眼），
    它和完整控制条里那条带时间的进度条是两套东西，功能重复，贴着画面边缘也难看，
    这里直接不显示。只认「很薄 + 通栏 + 严丝合缝贴底边」的，控制条里的进度条不贴边，碰不到。 */
@@ -913,8 +936,28 @@ const hideMiniBar = () => {
     }
   });
 };
+/* 全屏时控制条的字号会跟着放大，griffith 给时间块写死了 150px 宽，
+   「111:28 / 120:39」这种长度就折成两行。这里把时间块放开：不换行、按内容撑宽。 */
+const keepTimeOneLine = () => {
+  const p = document.getElementById('player');
+  if (!p) return;
+  p.querySelectorAll('div,span').forEach((el) => {
+    if (el.hasAttribute('data-gtime')) return;
+    const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!/\d{1,3}:\d{2}/.test(t) || t.length > 20) return;
+    el.setAttribute('data-gtime', '');
+    el.style.setProperty('white-space', 'nowrap', 'important');
+    if (el.children.length) {                  // 装着「当前 / 总长」的那一层
+      el.style.setProperty('width', 'auto', 'important');
+      el.style.setProperty('min-width', '0', 'important');
+      el.style.setProperty('flex-shrink', '0', 'important');
+    }
+  });
+};
+
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, hideMiniBar));
-setInterval(hideMiniBar, 800);      // 它随控制条显隐重建，隔一会儿补一刀
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, keepTimeOneLine));
+setInterval(() => { hideMiniBar(); keepTimeOneLine(); }, 800);   // 都随控制条显隐重建，隔一会儿补一刀
 
 /* 页面下方那个 Fullscreen 按钮 */
 document.getElementById('fs').addEventListener('click', () => {
