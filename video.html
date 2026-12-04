@@ -926,7 +926,7 @@ const fsButton = () => {
 const enterFullscreen = () => {
   const btn = fsButton();
   if (btn) return btn.click();                       // 走它自己的按钮，图标状态才同步
-  if (stage.requestFullscreen) return stage.requestFullscreen();
+  if (stage.requestFullscreen) return stage.requestFullscreen().catch(() => {});   // 浏览器可能直接拒
   if (video && video.webkitEnterFullscreen) return video.webkitEnterFullscreen();   // iPhone / iPad Safari
 };
 const exitFullscreen = () => {
