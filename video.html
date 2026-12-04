@@ -76,12 +76,9 @@ html.is-list #playerView{display:none;}
   overflow:hidden;
   background:#000;
   box-shadow:0 24px 60px -24px rgba(0,0,0,.9), 0 0 0 1px var(--line);
-  /* 全屏时 Chrome 会把 <video> 交给显卡直接输出（overlay plane），它画在所有网页内容之上，
-     自绘字幕被整块盖掉 —— 表现就是「控制条一收起字幕就没了，鼠标一动又回来」。
-     paint containment 让 video 成为「被容器裁剪的内容」，不再是 overlay 候选。
-     这条必须加在容器上：加到 video 自己身上（圆角 / mask / filter）会建出带 mask 的
-     合成层，进出全屏换尺寸时按旧尺寸光栅化，播放中画面会被压扁。 */
-  contain: paint;
+  /* 这里不要再加 contain:paint —— 它会给整个播放器建一个独立绘制缓存，
+     刷新后第一次进全屏时按窗口尺寸光栅化、之后被拉伸，画面就压扁了
+     （只在「刷新后第一次全屏」出现，退出再进又正常，正是这个缓存的特征）。 */
 }
 /* griffith 渲染自己的根容器铺满 .stage；控制条、倍速、全屏全由它自己管 */
 .stage > #player{
@@ -958,15 +955,18 @@ const syncVideoLayer = (force) => {
   if (force || video.style.filter !== want) video.style.filter = want;
 };
 
-/* 进出全屏 / 窗口缩放后重建一次视频层：写同一个值不会触发重绘，旧状态会赖着不走，
-   所以先清空、强制布局、再设回去。 */
-let relayerTimer = 0;
+/* 进出全屏 / 窗口缩放后重建视频层：写同一个值不会触发重绘，旧状态会赖着不走，
+   所以先清空、强制布局、再设回去。刷新后第一次进全屏最容易踩到 —— 那一层还是按
+   窗口尺寸建的，全屏后直接被拉伸（画面压扁），因此 0.26s 和 0.9s 各重建一次。 */
+let relayerTimers = [];
 const relayerVideo = () => {
   if (!video) return;
+  relayerTimers.forEach(clearTimeout);
+  relayerTimers = [];
   video.style.filter = '';
+  video.style.transform = 'none';
   void video.offsetWidth;
-  clearTimeout(relayerTimer);
-  relayerTimer = setTimeout(() => syncVideoLayer(true), 260);
+  [260, 900].forEach((ms) => relayerTimers.push(setTimeout(() => syncVideoLayer(true), ms)));
 };
 ['play', 'pause', 'emptied', 'loadedmetadata'].forEach((ev) => {
   document.addEventListener(ev, (e) => {
