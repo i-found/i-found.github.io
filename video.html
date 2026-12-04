@@ -758,8 +758,18 @@ if (IS_LIST) {
       return out.sort((x, y) => x.s - y.s);
     };
 
+    /* 字幕层盖在画面上，DOM 一改 Chrome 就会在光标处重算一次悬停，
+       并给播放器补发 pointermove/mousemove——那会把控制条叫出来。
+       所以只在内容真的变了才写，别每帧都碰 DOM。 */
+    let lastCue = null;
+    const setCueText = (s) => {
+      if (s === lastCue) return;
+      lastCue = s;
+      cueLayer.textContent = s;
+    };
+
     const paint = () => {
-      if (!cueOn || !cues.length) { cueLayer.textContent = ''; return; }
+      if (!cueOn || !cues.length) { setCueText(''); return; }
       const t = video.currentTime;
       let lo = 0, hi = cues.length - 1, k = -1;
       while (lo <= hi) {                 // 二分找最后一条已开始的字幕
@@ -770,7 +780,7 @@ if (IS_LIST) {
       for (let i = Math.max(0, k - 4); i <= k; i++) {
         if (cues[i].s <= t && t < cues[i].e) s += (s ? '\n' : '') + cues[i].text;
       }
-      cueLayer.textContent = s;
+      setCueText(s);
     };
 
     const getSub = (u) => fetch(u, { mode: 'cors' })
@@ -812,7 +822,9 @@ if (IS_LIST) {
       const contentH = Math.min(vh, vw / ar);   // 画面实际高度
       const bar = (vh - contentH) / 2;          // 上下黑边高度
       const base = bar + contentH * 0.055 - 20;
-      cueLayer.style.bottom = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
+      const next = Math.round(Math.max(base, controlBarHeight() + 10)) + 'px';
+      if (cueLayer.style.bottom === next) return;   // 没变就别写，省得白惊动一次布局
+      cueLayer.style.bottom = next;
     };
     video.addEventListener('loadedmetadata', placeCue);
     video.addEventListener('play', placeCue);     // 控制条是起播后才渲染出来的，这时再量一次高度
@@ -929,15 +941,35 @@ const setBar = (on) => {
     el.style.setProperty('opacity', on ? '1' : '0', 'important');
   });
 };
+let lastMoveAt = -1e9;
 const wakeBar = () => {
+  lastMoveAt = performance.now();
   setBar(true);
   clearTimeout(barTimer);
   /* 播放、暂停一个规矩：动过手就露，停手 2.5 秒收起。
      中间那个大播放按钮还在，暂停时不会没得点。 */
   barTimer = setTimeout(() => setBar(false), 2500);
 };
-stage.addEventListener('pointermove', (e) => { if (e.isTrusted) wakeBar(); }, true);
-stage.addEventListener('pointerdown', (e) => { if (e.isTrusted) wakeBar(); }, true);
+/* 兜底：不管是谁的什么事件把控制条叫出来了，只要最近 2.5 秒没有真实鼠标位移，
+   一律收回去。重复调用只是重写同样的值，幂等。 */
+setInterval(() => {
+  if (performance.now() - lastMoveAt > 2500) setBar(false);
+}, 400);
+/* 只有「光标真的换了位置」才算用户在动鼠标。
+   字幕层盖在画面上，它一出现一消失，Chrome 会在光标处补一次
+   pointermove / mousemove（isTrusted 是真、movement 为 0、坐标没变），
+   不筛掉的话字幕每闪一次就把控制条重新叫出来，看起来就是「常显」。 */
+let lastX = -1, lastY = -1;
+stage.addEventListener('pointermove', (e) => {
+  if (!e.isTrusted) return;
+  const moved = e.clientX !== lastX || e.clientY !== lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  if (!moved) return;
+  wakeBar();
+}, true);
+stage.addEventListener('pointerdown', (e) => {
+  if (e.isTrusted) { lastX = e.clientX; lastY = e.clientY; wakeBar(); }
+}, true);
 /* play / pause / seeked 不冒泡，用捕获阶段接；这样不用等 video 建好 */
 ['play', 'pause', 'seeked', 'loadedmetadata', 'canplay'].forEach((ev) => {
   document.addEventListener(ev, (e) => {
