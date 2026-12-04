@@ -933,7 +933,9 @@ const hideMiniBar = () => {
     if (el.hasAttribute('data-gthin')) return;
     if (bars.some((b) => b !== el && b.contains(el))) return;
     const r = el.getBoundingClientRect();
-    const nearBottom = Math.abs(r.bottom - pr.bottom) <= 2 || Math.abs(r.bottom - baseBottom) <= 2;
+    const nearBottom = Math.abs(r.bottom - pr.bottom) <= 2 ||
+                       Math.abs(r.bottom - baseBottom) <= 2 ||
+                       Math.abs(r.bottom - window.innerHeight) <= 2;   // 它有时是 fixed 贴视口底
     if (r.height > 0 && r.height <= 6 && r.width >= pr.width * 0.6 && nearBottom) {
       el.setAttribute('data-gthin', '');
       el.style.setProperty('display', 'none', 'important');
