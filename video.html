@@ -862,83 +862,9 @@ if (IS_LIST) {
     if (saved >= dur - 10) { localStorage.removeItem(KEY); return; }   // 上次已经看完了
     if (Math.abs(video.currentTime - saved) > 0.4 && bufferedAt(saved)) video.currentTime = saved;
   });
-  /* ---------- 进页面直接看到「记忆点那一帧」 ----------
-     两层原因叠在一起，才成了「进去黑屏、点播放才渐显」：
-     1. griffith 在画面上盖了一层纯黑 cover（传了 poster 就显示 poster），
-        起播时用 0.3 秒淡出 —— 你看到的「渐显」就是它淡出的过程，不是我们写的；
-        我们没传 poster，这层就一直是黑的，把首帧挡在后面。
-     2. 暂停状态下浏览器不保证把 MSE 缓冲里的帧上屏（实测同一次流程时好时坏）。
-        可靠的做法是静音 play 一下拿到那一帧再立刻 pause：没有用户手势之前
-        静音播放是允许的，画面就停在记忆点，声音和进度都不变。 */
-  const coverLayer = () => {
-    const wrap = video.parentElement && video.parentElement.parentElement;
-    if (!wrap) return null;
-    return [...wrap.children].find((el) =>
-      el !== video.parentElement && getComputedStyle(el).backgroundColor === 'rgb(0, 0, 0)');
-  };
-  const clearCover = () => {
-    const el = coverLayer();
-    if (el) el.style.backgroundColor = 'transparent';
-  };
-  let revealed = false;
-  let syntheticReveal = false;      // 我们自己的静音 play/pause 期间不写进度
-  let userPlayed = false;           // 用户真正点过播放
-  let revealFails = 0;              // 静音起播被拦了几次
-  const revealAtResume = () => {
-    clearCover();                                 // cover 会被 React 重建成黑的，每次都补一刀
-    if (revealed || !video.paused || !video.readyState) return;
-    const saved = savedPosition();
-    if (saved && !bufferedAt(saved)) return;      // 记忆点还没缓冲到，等下一次
-    if (saved && Math.abs(video.currentTime - saved) > 1 && !userPlayed) return;   // 起播点还没落到记忆点
-    const target = saved || video.currentTime || 0;
-    const wasMuted = video.muted;
-    revealed = true;
-    syntheticReveal = true;
-    video.muted = true;
-    const settle = () => {
-      video.pause();
-      if (Math.abs(video.currentTime - target) > 0.03) video.currentTime = target;   // 抹掉这 80ms 的位移
-      video.muted = wasMuted;
-      syntheticReveal = false;
-    };
-    const started = video.play();
-    if (started && started.then) {
-      started.then(() => setTimeout(settle, 80), () => {      // 被拦住就下次再试
-        revealed = false;
-        syntheticReveal = false;
-        video.muted = wasMuted;
-        if (++revealFails >= 5) stopRevealLoop();             // 一直拦就算了，退回纯黑封面
-      });
-    } else {
-      setTimeout(settle, 150);
-    }
-  };
-  let revealTimer = null;
-  const startRevealLoop = () => {
-    if (revealTimer) return;
-    revealAtResume();
-    revealTimer = setInterval(revealAtResume, 600);
-  };
-  const stopRevealLoop = () => {
-    if (revealTimer) { clearInterval(revealTimer); revealTimer = null; }
-  };
-  ['loadeddata', 'canplay', 'progress', 'seeked'].forEach((ev) => video.addEventListener(ev, revealAtResume));
-  video.addEventListener('play', () => {
-    revealed = true;
-    stopRevealLoop();
-    if (!syntheticReveal) userPlayed = true;
-  });
-  video.addEventListener('pause', startRevealLoop);
-  startRevealLoop();
-
   // 记进度：播放中每 5 秒写一次，省点写入；暂停 / 离开页面时立刻补一次
   const saveProgress = () => {
-    if (syntheticReveal) return;                       // 我们自己那次静音 play/pause 不算
-    if (!isFinite(video.duration) || !video.duration || video.ended) return;
-    /* 还没真正播过、当前点又离记忆点很远 —— 这是分片还没到、currentTime 停在 0 的时候，
-       写下去会把记忆点冲成 0（实测把 300 冲成 0.04）。这种不出声地丢掉。 */
-    const saved = savedPosition();
-    if (!userPlayed && saved && Math.abs(video.currentTime - saved) > 2) return;
+    if (!video.duration || video.ended) return;
     localStorage.setItem(KEY, String(video.currentTime));
   };
   let lastSave = 0;
