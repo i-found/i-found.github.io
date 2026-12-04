@@ -900,33 +900,40 @@ const keepOverlaysReachable = () => {
    进度条就跟着字幕一起冒出来、一起消失。
    这里不再让它决定：找到它那条底栏，用 .stage[data-bar] 直接压住，
    真的动了鼠标才亮，停手 2.5 秒收起，字幕怎么变都不影响。 */
-let barBox = null, barTimer = 0;
+let barTimer = 0;
+/* 底栏不只是一个 div（griffith 套了好几层），满足条件的全都打标，
+   这样它内部哪一层在控制显隐都压得住，容器重建后重新扫一遍也不会漏。 */
 const findBar = () => {
-  if (barBox && barBox.isConnected) return barBox;
   const p = document.getElementById('player');
-  barBox = null;
-  if (!p) return null;
+  if (!p) return;
   const pr = p.getBoundingClientRect();
-  if (!pr.width) return null;
+  if (!pr.width) return;
   p.querySelectorAll('div').forEach((el) => {
     const r = el.getBoundingClientRect();
-    if (r.height < 36 || r.height > 130) return;          // 底栏那一类高度
-    if (r.width < pr.width * 0.9) return;                 // 横向铺满
-    if (Math.abs(r.bottom - pr.bottom) > 6) return;       // 贴着底边
-    if (!el.querySelector('[role="slider"],[aria-label]')) return;   // 里面有进度条
-    if (!barBox || el.contains(barBox)) barBox = el;      // 取最外层那一条
+    const hit = r.height >= 36 && r.height <= 130             // 底栏那一类高度
+             && r.width >= pr.width * 0.9                     // 横向铺满
+             && Math.abs(r.bottom - pr.bottom) <= 6           // 贴着底边
+             && !!el.querySelector('[role="slider"],[aria-label]');   // 里面有进度条
+    // 只加不删：控制条收起时它自己的尺寸会变，一处漏标就会下次压不住
+    if (hit && !el.hasAttribute('data-gbar')) el.setAttribute('data-gbar', '');
   });
-  if (barBox) barBox.setAttribute('data-gbar', '');
-  return barBox;
 };
+/* 样式直接写 inline !important：griffith 自己也在写这三个属性，
+   走 <style> 规则偶尔会被它的过渡打断（表现为忽明忽暗），内联最硬。 */
 const setBar = (on) => {
   stage.setAttribute('data-bar', on ? 'on' : 'off');
   findBar();                       // 全屏进出后容器可能换掉，顺手重新认一次
+  document.querySelectorAll('#player [data-gbar]').forEach((el) => {
+    el.style.setProperty('transition', 'none', 'important');
+    el.style.setProperty('visibility', on ? 'visible' : 'hidden', 'important');
+    el.style.setProperty('opacity', on ? '1' : '0', 'important');
+  });
 };
 const wakeBar = () => {
   setBar(true);
   clearTimeout(barTimer);
-  if (video && video.paused) return;                    // 暂停时照常露着
+  /* 播放、暂停一个规矩：动过手就露，停手 2.5 秒收起。
+     中间那个大播放按钮还在，暂停时不会没得点。 */
   barTimer = setTimeout(() => setBar(false), 2500);
 };
 stage.addEventListener('pointermove', (e) => { if (e.isTrusted) wakeBar(); }, true);
