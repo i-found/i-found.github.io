@@ -960,6 +960,73 @@ if (video) {
 }
 ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, syncVideoLayer));
 
+/* ============================================================
+   暂停帧覆盖层（仅全屏）
+   Chrome 在「全屏 + 暂停」时会按旧尺寸重绘暂停帧，画面被压扁；
+   取消层提升、一次性 seek、播放一帧都只是短暂纠正，几秒后照样复发
+   （这版代码之前就用这条思路试过，最后还是这个办法彻底解决）。
+   所以：全屏且暂停时，用 canvas 把当前帧按正确比例重画，盖住 video。
+   画面几何完全由我们算，浏览器再怎么重绘也压不歪。
+   ============================================================ */
+let pauseCanvas = null;
+const ensurePauseCanvas = () => {
+  if (pauseCanvas && pauseCanvas.isConnected) return pauseCanvas;   // 被 React 重建掉了就再造一个
+  pauseCanvas = null;
+  const wrap = video && video.parentElement;
+  if (!wrap) return null;
+  if (getComputedStyle(wrap).position === 'static') wrap.style.position = 'relative';
+  pauseCanvas = document.createElement('canvas');
+  pauseCanvas.style.cssText =
+    'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none;';
+  video.insertAdjacentElement('afterend', pauseCanvas);      // 盖在 video 上、控制条下面
+  return pauseCanvas;
+};
+const paintPauseCanvas = (c) => {
+  const wrap = video.parentElement;
+  const cw = wrap.clientWidth, ch = wrap.clientHeight;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!cw || !ch || !vw || !vh) return false;
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.round(cw * dpr);
+  c.height = Math.round(ch * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, cw, ch);
+  const ar = vw / vh;
+  let w = cw, h = cw / ar;
+  if (h > ch) { h = ch; w = ch * ar; }                       // 等价于 object-fit: contain
+  g.drawImage(video, (cw - w) / 2, (ch - h) / 2, w, h);
+  // 还没解出画面时整块是黑的，宁可不盖也别盖成黑屏
+  try {
+    const d = g.getImageData(0, Math.max(0, (c.height >> 1) - 4), c.width, 8).data;
+    let max = 0;
+    for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2]);
+    return max > 8;
+  } catch (_) {
+    return true;      // 画布被跨域污染，读不了像素，直接按「有画面」处理
+  }
+};
+const syncPauseCanvas = () => {
+  if (!video) return;
+  const c = ensurePauseCanvas();
+  if (!c) return;
+  const want = inFullscreen() && video.paused && video.readyState >= 2;
+  if (!want || !paintPauseCanvas(c)) { c.style.display = 'none'; return; }
+  c.style.display = 'block';
+};
+if (video) {
+  ['pause', 'seeked', 'loadeddata', 'canplay'].forEach((ev) => video.addEventListener(ev, syncPauseCanvas));
+  video.addEventListener('play', syncPauseCanvas);
+  video.addEventListener('emptied', syncPauseCanvas);
+}
+['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => {
+  syncPauseCanvas();
+  setTimeout(syncPauseCanvas, 150);      // 等全屏布局稳下来再画一次
+  setTimeout(syncPauseCanvas, 600);
+}));
+window.addEventListener('resize', () => setTimeout(syncPauseCanvas, 120));
+
 /* 页面下方那个 Fullscreen 按钮 */
 document.getElementById('fs').addEventListener('click', () => {
   if (inFullscreen()) exitFullscreen(); else enterFullscreen();
