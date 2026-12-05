@@ -95,30 +95,6 @@ html.is-list #playerView{display:none;}
   display:block;
   pointer-events:none;
 }
-/* ---- 手机（iPhone / iPad）伪全屏 ----
-   iPhone 的「全屏」只能交给系统播放器，系统播放器里画不了我们自绘的字幕层
-   （自定义字体、位置全部失效，只能依赖原生轨道）。这里换成把播放器容器
-   fixed 铺满视口：video 仍在页面里播，自绘字幕照旧，字体和位置都不变。
-   只对 iPhone / iPad 生效，桌面和 Android 的 DOM 全屏一点不受影响。 */
-.stage.pseudo-fs{
-  position:fixed; inset:0; z-index:99999;
-  width:100vw; height:100vh; height:100dvh;
-  aspect-ratio:auto; border-radius:0; box-shadow:none;
-  display:flex; align-items:center; justify-content:center;
-}
-body.fs-lock{ overflow:hidden; }
-.fs-exit{
-  position:fixed;
-  top:calc(10px + env(safe-area-inset-top, 0px));
-  right:calc(10px + env(safe-area-inset-right, 0px));
-  z-index:100000; width:44px; height:44px; border-radius:50%;
-  border:0; padding:0; color:#fff; font-size:20px; line-height:1;
-  background:rgba(18,20,24,.66);
-  -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
-  display:none; align-items:center; justify-content:center;
-  cursor:pointer;
-}
-.stage.pseudo-fs .fs-exit{ display:flex; }
 /* 未配置直链时的占位 */
 .empty{
   display:none;
@@ -530,7 +506,7 @@ let video = null;
    桌面浏览器为 false，一律走原来的代码路径。 */
 const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent)
   || (navigator.maxTouchPoints > 1 && window.matchMedia('(pointer:coarse)').matches);
-/* iPhone / iPad：元素全屏无法保留自绘字幕层，改走伪全屏（见 setPseudoFs） */
+/* iPhone / iPad：全屏只能发生在系统播放器里，字幕只能走原生轨道（见 syncSubMode） */
 const IS_IOS_MOBILE = IS_MOBILE && (/iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 /* 当前是否处于全屏（DOM 全屏或 iOS 系统播放器全屏）。
@@ -770,8 +746,8 @@ if (IS_LIST) {
        字体用 ::cue 指定（iOS 系统播放器忽略，退回系统字体；Android 有效）。 */
     const ensureTrack = () => {
       if (!IS_MOBILE || !video) return;
-      /* iPhone 的 <video> 默认点播放就跳系统播放器，那样又会把自绘字幕层甩掉。
-         playsinline 让视频留在页面里播，伪全屏才成立。 */
+      /* 让视频留在页面里播，不要一点播放就跳系统播放器（跳出去后页面上的
+         控制条、字幕开关全部失效）。真正的全屏仍由全屏按钮触发。 */
       if (IS_IOS_MOBILE && !video.hasAttribute('playsinline')) {
         video.setAttribute('playsinline', '');
         video.setAttribute('webkit-playsinline', '');
@@ -785,6 +761,10 @@ if (IS_LIST) {
       if (IS_IOS) tr.setAttribute('default', '');
       video.appendChild(tr);
       if (tr.track) tr.track.mode = 'hidden';
+      /* 轨道是异步下载的，cues 就绪后再同步一次显示方式 ——
+         iOS 那边要等 cues 真的在了才收起自绘层，否则会两套字幕同时出现。 */
+      tr.addEventListener('load', () => syncSubMode());
+      tr.addEventListener('error', () => syncSubMode());
     };
     ensureTrack();
 
@@ -796,8 +776,23 @@ if (IS_LIST) {
          有两层原因，这是第二层。所以手机全屏时反过来：video 显示、canvas 收起。 */
       if (IS_MOBILE) {
         ensureTrack();
-        /* 伪全屏（iPhone/iPad）时自绘层照旧显示，只有真进了系统播放器才让位给原生轨道 */
-        const sysFs = isMobileFs() && !stage.classList.contains('pseudo-fs');
+        /* ---- iPhone / iPad ----
+           这两种机型的「全屏」一定是系统播放器，而系统播放器不认页面 DOM，
+           只在打开的那一瞬间读取轨道状态：事后再把 mode 改成 'showing' 它不认，
+           这就是「全屏里一个字都没有」的根源。所以 iOS 上轨道从加载起就保持
+           激活状态，字幕整段交给系统渲染（系统字体，位置由系统定）。
+           自绘层收起，免得两套字幕叠在一起；万一轨道没加载成功，再退回自绘层，
+           至少窗口态还有字幕。 */
+        if (IS_IOS_MOBILE) {
+          const t = tr && tr.track;
+          const ready = !!(t && t.cues && t.cues.length);
+          if (t) t.mode = cueOn ? 'showing' : 'hidden';
+          cueLayer.style.display = ready ? 'none' : '';
+          if (video && video.style.opacity === '0') video.style.opacity = '';
+          return;
+        }
+        /* ---- Android ---- */
+        const sysFs = isMobileFs();
         if (tr && tr.track) tr.track.mode = (sysFs && cueOn) ? 'showing' : 'hidden';
         cueLayer.style.display = sysFs ? 'none' : '';
         /* 手机端画面始终由 <video> 自己出（不使用 canvas）。
@@ -984,37 +979,8 @@ document.getElementById('reset').addEventListener('click', () => {
 // iPhone 只支持 video 元素原生全屏，走 webkitEnterFullscreen。
 const inFullscreen = () => !!(
   document.fullscreenElement || document.webkitFullscreenElement
-  || (video && video.webkitDisplayingFullscreen) || stage.classList.contains('pseudo-fs')
+  || (video && video.webkitDisplayingFullscreen)
 );
-
-/* ---- iPhone / iPad 伪全屏 ----
-   这两类机型的「真全屏」只能发生在系统播放器里，而系统播放器不渲染页面上的任何
-   DOM —— 自绘字幕层、自定义字体、位置全部失效，原生轨道又受系统限制。
-   这里改成把播放器容器 fixed 铺满视口：video 仍在页面里正常播放，字幕照旧自绘。
-   视觉上就是全屏，只是没有隐藏 Safari 的地址栏（也就是浏览器工具栏还在）。 */
-let fsExitBtn = null;
-const setPseudoFs = (on) => {
-  if (on) {
-    if (!fsExitBtn) {
-      fsExitBtn = document.createElement('button');
-      fsExitBtn.type = 'button';
-      fsExitBtn.className = 'fs-exit';
-      fsExitBtn.setAttribute('aria-label', '退出全屏');
-      fsExitBtn.textContent = '✕';
-      fsExitBtn.addEventListener('click', () => setPseudoFs(false));
-    }
-    if (fsExitBtn.parentElement !== stage) stage.appendChild(fsExitBtn);
-    stage.classList.add('pseudo-fs');
-    document.body.classList.add('fs-lock');
-    window.scrollTo(0, 0);                        // 让地址栏收起一点
-  } else {
-    stage.classList.remove('pseudo-fs');
-    document.body.classList.remove('fs-lock');
-  }
-  /* 尺寸变了，字幕位置按新画面重算（监听 resize 的那套逻辑会接住） */
-  window.dispatchEvent(new Event('resize'));
-  setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
-};
 
 /* 全屏交给 griffith 自己：它把自己那层容器全屏掉，图标 / 状态 / 退出才是对的。
    我们只在旁边做一件事：把自绘字幕层搬进那个全屏元素里，
@@ -1027,15 +993,12 @@ const fsButton = () => {
   return null;
 };
 const enterFullscreen = () => {
-  /* iPhone / iPad 一律走伪全屏：系统播放器里没有自绘字幕层，进去就等于没字幕 */
-  if (IS_IOS_MOBILE) return setPseudoFs(true);
   const btn = fsButton();
   if (btn) return btn.click();                       // 走它自己的按钮，图标状态才同步
   if (stage.requestFullscreen) return stage.requestFullscreen();
   if (video && video.webkitEnterFullscreen) return video.webkitEnterFullscreen();   // iPhone / iPad Safari
 };
 const exitFullscreen = () => {
-  if (stage.classList.contains('pseudo-fs')) return setPseudoFs(false);
   if (document.exitFullscreen) return document.exitFullscreen();
   if (document.webkitExitFullscreen) return document.webkitExitFullscreen.call(document);
   if (video && video.webkitExitFullscreen) return video.webkitExitFullscreen();
