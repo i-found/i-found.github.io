@@ -502,6 +502,14 @@ const MOVIE_NAME = (_CUR && _CUR.title) || 'My Love (2021)';
 const stage  = document.getElementById('stage');
 /* 真正的 <video> 由 griffith 渲染出来，初始化完播放器后再取（见下面 MOVIE_SRC 分支） */
 let video = null;
+/* 手机端标记：字幕定位、原生轨道、画面归属这三处「手机专用」逻辑都看它，
+   桌面浏览器为 false，一律走原来的代码路径。 */
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent)
+  || (navigator.maxTouchPoints > 1 && window.matchMedia('(pointer:coarse)').matches);
+/* 当前是否处于全屏（DOM 全屏或 iOS 系统播放器全屏）。
+   与下面 inFullscreen 同义，但必须能在脚本前半段就被调用（那里 TDZ 还没过）。 */
+const isMobileFs = () => !!document.fullscreenElement || !!document.webkitFullscreenElement
+  || !!(video && video.webkitDisplayingFullscreen);
 const titleEl= document.getElementById('filmTitle');
 
 if (MOVIE_NAME) titleEl.textContent = MOVIE_NAME;
@@ -730,16 +738,40 @@ if (IS_LIST) {
     const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
       || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-    if (IS_IOS) {
+    /* 挂原生字幕轨道。手机全屏（尤其 iPhone）由系统播放器接管画面，页面里的
+       自绘层根本不在系统播放器的画面里，只能靠这条原生轨道出字幕。
+       字体用 ::cue 指定（iOS 系统播放器忽略，退回系统字体；Android 有效）。 */
+    const ensureTrack = () => {
+      if (!IS_MOBILE || !video) return;
+      if (tr && tr.parentElement === video) return;
       tr = document.createElement('track');
       tr.kind = 'subtitles'; tr.label = '中文'; tr.srclang = 'zh';
-      tr.src = SUBTITLE;            // 不加 default，否则系统播放器会自己把字幕打开
+      tr.src = SUBTITLE;
+      /* iOS 的系统播放器只认 default 轨道，不给这个属性，全屏里就一个字都不出 */
+      if (IS_IOS) tr.setAttribute('default', '');
       video.appendChild(tr);
       if (tr.track) tr.track.mode = 'hidden';
-    }
+    };
+    ensureTrack();
 
-    // 字幕始终用自绘层：位置、字号、字距、字体（汉仪中圆简）完全可控
+    // 桌面：字幕始终用自绘层，位置、字号、字距、字体完全可控
     const syncSubMode = () => {
+      /* ---- 手机端分支：全屏交给原生轨道，同时把画面交回 <video> ----
+         画面平时由 canvas 逐帧拷贝（见脚本末尾），而原生字幕是画在 <video> 上的，
+         video 若还藏着（opacity:0），字幕自然一个字也看不到 —— 手机全屏没字幕
+         有两层原因，这是第二层。所以手机全屏时反过来：video 显示、canvas 收起。 */
+      if (IS_MOBILE) {
+        ensureTrack();
+        const inFs = isMobileFs();
+        if (tr && tr.track) tr.track.mode = (inFs && cueOn) ? 'showing' : 'hidden';
+        cueLayer.style.display = inFs ? 'none' : '';
+        /* 手机端画面始终由 <video> 自己出（不使用 canvas）。
+           这里只负责清掉可能残留的隐藏状态，不再主动把它藏起来。 */
+        if (video && video.style.opacity === '0') video.style.opacity = '';
+        const cvEl = document.querySelector('.player-canvas');
+        if (cvEl) cvEl.style.display = inFs ? 'none' : '';
+        return;
+      }
       if (tr && tr.track) {
         tr.track.mode = (video.webkitDisplayingFullscreen && cueOn) ? 'showing' : 'hidden';
       }
@@ -826,7 +858,33 @@ if (IS_LIST) {
        同一时间不同片子高度差一大截，看着像两套规则。
        现在固定在控制条上方 10px；控制条还没渲染出来（未起播）时按容器高的 11.3% 估，
        两者基本重合（584 高时都约 66px），位置不会因为控制条出现而跳。 */
+    /* ---- 手机端字幕定位（只在这个分支里生效，桌面仍走下面的原逻辑）----
+       桌面按「控制条高度 + 10px」贴容器底；手机窄屏下容器可能只有 200px 高，
+       固定的 66px 就等于画面中部偏下，很碍观感。手机改成按画面实际可见区域算：
+       先求 contain 之后画面矩形，再让字幕贴着画面底边往上抬 8% 画面高（至少 12px）。 */
+    const placeCueMobile = () => {
+      if (!video || !video.videoWidth) return false;
+      const host = cueLayer.parentElement || stage;
+      const plEl = document.getElementById('player');
+      if (!host || !plEl) return false;
+      const hr = host.getBoundingClientRect();
+      const pr = plEl.getBoundingClientRect();
+      if (!hr.width || !pr.width || !pr.height) return false;   // 系统播放器接管时 DOM 无尺寸
+      const s = Math.min(pr.width / video.videoWidth, pr.height / video.videoHeight);
+      const contentH = video.videoHeight * s;
+      const gap = (hr.bottom - pr.bottom) + Math.max(0, (pr.height - contentH) / 2);
+      const lift = Math.max(12, contentH * 0.08);
+      const next = Math.round(gap + lift) + 'px';
+      if (cueLayer.style.bottom !== next) cueLayer.style.bottom = next;
+      if (!cueLayer.hasAttribute('data-placed')) {
+        cueLayer.setAttribute('data-placed', '');
+        if (cueOn) cueLayer.classList.add('show');
+      }
+      return true;
+    };
+
     const placeCue = () => {
+      if (IS_MOBILE) return placeCueMobile();
       if (!video.clientHeight) return false;
       /* 控制条还没渲染出来（未起播）时按实测高度兜底：窗口态 66、全屏 94，
          两者都是「控制条高度 + 10」，控制条一出现位置也不会跳。 */
@@ -846,6 +904,11 @@ if (IS_LIST) {
     video.addEventListener('play', placeCue);     // 控制条是起播后才渲染出来的，这时再量一次高度
     window.addEventListener('resize', placeCue);
     ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => { placeCue(); syncSubMode(); }));
+    /* iOS 的系统播放器全屏走的是 webkitbeginfullscreen / webkitendfullscreen，
+       这两个事件不冒泡，只能在 document 上用捕获阶段接。不接的话进全屏后字幕轨道
+       一直是 hidden —— 这正是「手机全屏一个字都没有」的直接原因。 */
+    ['webkitbeginfullscreen', 'webkitendfullscreen'].forEach((ev) =>
+      document.addEventListener(ev, () => { syncSubMode(); placeCue(); }, true));
     if (window.ResizeObserver) new ResizeObserver(placeCue).observe(video);
     placeCue();
     // timeupdate 只有 4Hz，而且视频缓冲卡顿时会停；用 rAF 补一层，保证字幕始终跟得上
@@ -954,6 +1017,11 @@ const drawOnce = () => {
 
 const drawLoop = () => {
   praf = 0;
+  /* 手机全屏时画面已交回 <video>，canvas 是隐藏的，别再白拷一份 */
+  if (IS_MOBILE && isMobileFs()) {
+    if (video && !video.paused && !video.ended) praf = requestAnimationFrame(drawLoop);
+    return;
+  }
   drawOnce();
   if (video && !video.paused && !video.ended) praf = requestAnimationFrame(drawLoop);
 };
@@ -962,6 +1030,10 @@ const mountCanvas = () => {
   const v = document.querySelector('#player video');
   if (!v) return;
   video = v;
+  /* 手机端整体不接管画面：隐藏过再恢复的 video 会取不到帧（实测全屏一片黑），
+     原生字幕又必须画在 video 上。手机窗口态本来就没有 overlay 挡字幕的问题，
+     保留 <video> 直接显示最稳，也省掉每帧一次拷贝。 */
+  if (IS_MOBILE) return;
   const host = v.parentElement;
   if (!host) return;
   if (!pcv) {
@@ -970,6 +1042,7 @@ const mountCanvas = () => {
     pctx = pcv.getContext('2d', { alpha: true });
   }
   if (pcv.parentElement !== host) host.appendChild(pcv);
+  if (pcv.style.display === 'none') pcv.style.display = '';
   if (v.style.opacity !== '0') v.style.opacity = '0';   // 只留解码，不参与显示
   sizeCanvas();
   drawOnce();
