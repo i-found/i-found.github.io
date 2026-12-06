@@ -1,2 +1,1 @@
-mePlayer42({theme:'mini',music:{src:'./Albums/others/于文文-体面.mp3',title:'体面',author:'于文文',loop:true,cover:'./img/covers/体面-cover.jpg',lrc:'./Albums/others/于文文-体面.lrc'},target:'.music41',autoplay:false});
-mePlayer43({theme:'mini',music:{src:'./Albums/others/于文文-体面.mp3',title:'体面',author:'于文文',loop:true,cover:'./img/covers/体面-cover.jpg',lrc:'./Albums/others/于文文-体面.lrc'},target:'.detailMusic20',autoplay:false});
+/* Restored player setup is being recovered. */
