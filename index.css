@@ -1204,6 +1204,19 @@ to{opacity:0; transform:scale(1.26); filter:blur(3px);}
   .ss-lyric-row{font-size:30px;}
   .ss-lyric-row.is-cur{font-size:36px;}
 }
+/* 手机端的时间和日期：字号各放大到 2 倍，整块中心抬到「自下而上 0.618」的高度
+   （即距顶部 38.2%）。页面没有 viewport meta，手机上的布局视口是 980px，
+   所以断点必须用站点既有的 1080；再加 pointer:coarse，避免桌面窄窗口被误伤。 */
+@media (max-width:1080px) and (pointer:coarse){
+  .screensaver-overlay{
+    inset:auto 0 auto 0;
+    top:38.2%;
+    transform:translateY(-50%);
+    gap:12px;
+  }
+  .screensaver-time{font-size:clamp(128px,20vw,300px);}
+  .screensaver-date{font-size:clamp(28px,3vw,38px);}
+}
 @media (prefers-reduced-motion:reduce){
   .ss-lyric-row{transition-duration:.01s;}
   .screensaver-lyric{transition-duration:.01s;}
