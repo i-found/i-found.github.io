@@ -1,5 +1,1606 @@
 <!DOCTYPE html>
 <html lang="en" dir="ltr">
-<head><meta charset="utf-8"><title>i-found</title></head>
-<body><main>Homepage is being restored.</main></body>
+  <head>
+  <link rel="preconnect" href="https://media.meimei.qzz.io" crossorigin>
+  <link rel="dns-prefetch" href="https://media.meimei.qzz.io">
+    <meta charset="utf-8">
+    <title>i-found | 幻想尽头</title>
+    <!-- 音乐点击播放插件，要提上来，不知道为什么会影响到bookmark1的时间展示 -->
+    <script type="text/javascript">
+    window.onload = function(){
+         var audio = document.getElementById('music');
+             if(audio) audio.pause();//打开页面时无音乐
+    }
+    function play() {
+        var audio = document.getElementById('music');
+        if (audio.paused) {
+            audio.play();
+            document.getElementById('musicImg').src="./Albums/TreasureHunting/css/img/play_rdi_btn_pause-touch.png?v=7a395387";
+            document.getElementById('musicImg').title="暂停";
+        }else{
+            audio.pause();
+            // audio.currentTime = 0;//音乐从头播放
+            document.getElementById('musicImg').src="./Albums/TreasureHunting/css/img/play_rdi_btn_play-touch.png?v=2b10b637";
+              document.getElementById('musicImg').title="播放";
+        }
+    }
+    </script>
+    <!-- 鼠标点击产生爱心 -->
+    <script type="text/javascript">
+    (function(window,document,undefined){
+        var hearts = [];
+
+        window.requestAnimationFrame = (function(){
+            return window.requestAnimationFrame ||
+            window.webkitRequestAnimationFrame ||
+            window.mozRequestAnimationFrame ||
+             window.oRequestAnimationFrame ||
+             window.msRequestAnimationFrame ||
+             function (callback){
+                 setTimeout(callback,1000/60);
+             }
+        })();
+
+        init();
+
+        function init(){
+            css(".heart{width: 10px;height: 10px;position: fixed;background: #f00;transform: rotate(45deg);-webkit-transform: rotate(45deg);-moz-transform: rotate(45deg);}.heart:after,.heart:before{content: '';width: inherit;height: inherit;background: inherit;border-radius: 50%;-webkit-border-radius: 50%;-moz-border-radius: 50%;position: absolute;}.heart:after{top: -5px;}.heart:before{left: -5px;}");
+            attachEvent();
+            gameloop();
+        }
+
+        function gameloop(){
+            for(var i=0;i<hearts.length;i++){
+                if(hearts[i].alpha <=0){
+                    document.body.removeChild(hearts[i].el);
+                    hearts.splice(i,1);
+                    continue;
+                 }
+
+                 hearts[i].y--;
+                 hearts[i].scale += 0.004;
+                 hearts[i].alpha -= 0.013;
+                 hearts[i].el.style.cssText = "left:"+hearts[i].x+"px;top:"+hearts[i].y+"px;opacity:"+hearts[i].alpha+";transform:scale("+hearts[i].scale+","+hearts[i].scale+") rotate(45deg);background:"+hearts[i].color;
+            }
+
+            requestAnimationFrame(gameloop);
+        }
+
+        function attachEvent(){
+            var old = typeof window.onclick==="function" && window.onclick;
+            window.onclick = function(event){
+                old && old();
+                createHeart(event);
+            }
+        }
+
+        function createHeart(event){
+            var d = document.createElement("div");
+            d.className = "heart";
+            hearts.push({
+                el : d,
+                x : event.clientX - 5,
+                y : event.clientY - 5,
+                scale : 1,
+                alpha : 1,
+                color : randomColor()
+            });
+
+            document.body.appendChild(d);
+        }
+
+        function css(css){
+            var style = document.createElement("style");
+            style.type="text/css";
+            try{
+                style.appendChild(document.createTextNode(css));
+            }
+            catch(ex){
+                style.styleSheet.cssText = css;
+            }
+
+            document.getElementsByTagName('head')[0].appendChild(style);
+        }
+
+        function randomColor(){
+            return "rgb("+(~~(Math.random()*255))+","+(~~(Math.random()*255))+","+(~~(Math.random()*255))+")";
+        }
+
+    })(window,document);
+
+    </script>
+    <!-- 时钟挂件的js -->
+    
+    <script type="text/javascript">
+    var days=new  Array ("日", "一", "二", "三", "四", "五", "六");
+    function showDT() {
+      var currentDT = new Date();
+      var y,m,date,day,hs,ms,ss,theDateStr;
+      y = currentDT.getFullYear(); //四位整数表示的年份
+      m = (currentDT.getMonth()+1); //月
+      date = currentDT.getDate(); //日
+      day = currentDT.getDay(); //星期
+      hs = currentDT.getHours(); //时
+      ms = currentDT.getMinutes(); //分
+      ss = currentDT.getSeconds(); //秒
+      theDateStr = y+"年"+m+"月"+date+"日 星期"+days[day]+" "+hs+":"+ms+":"+ss;
+      theYearStr = y;
+      theDayStr = date;
+      var elYear=document.getElementById("theYear"), elDate=document.getElementById("theDate"), elClock=document.getElementById("theClock");
+      if(elYear) elYear.innerHTML=theYearStr;
+      if(elDate) elDate.innerHTML=theDayStr;
+      if(elClock) elClock.innerHTML=theDateStr;
+      // setTimeout 在执行时,是在载入后延迟指定时间后,去执行一次表达式,仅执行一次
+      window.setTimeout( showDT, 1000);
+    }
+    </script>
+    <script type="text/javascript" src="js/SmoothScroll.js?v=dc3721b7"></script>
+    <link rel="stylesheet" href="./dist/meplayer.css?v=94312007">
+    <link rel="stylesheet" href="main.css?v=4f4913e9">
+    <link rel="stylesheet" href="index.css?v=90f8a496">
+    <link rel="stylesheet" href="css/todo.css?v=4880652f">
+    <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=c084b703" />
+    <link rel="icon" href="./img/ico.png?v=c6aeb3b5" type="image/x-icon">
+  </head>
+  <body onload="showDT()">
+
+    <!-- 网页背景 -->
+<div class="bodybox">
+
+<!-- 在这里测试字体样式 -->
+  <div class="test-font1">默认字体-多少岁月你好呀doyoudo123456</div>
+
+<section class="home-detail" id="homeDetail" hidden>
+			<button type="button" class="home-close" id="homeClose" aria-label="关闭介绍">✕</button>
+			<div class="home-detail-cover-wrap">
+				<img class="home-detail-cover" id="homeDetailCover" src="" alt="">
+				<button type="button" class="home-detail-zoom" id="homeDetailZoom" aria-label="全屏观看动态壁纸" title="全屏观看">
+					<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+				</button>
+				<div class="container1 detail-player-wrap" data-detail-index="0" hidden><div class="detailMusic0"></div></div><div class="container1 detail-player-wrap" data-detail-index="1" hidden><div class="detailMusic1"></div></div><div class="container1 detail-player-wrap" data-detail-index="2" hidden><div class="detailMusic2"></div></div><div class="container1 detail-player-wrap" data-detail-index="3" hidden><div class="detailMusic3"></div></div><div class="container1 detail-player-wrap" data-detail-index="4" hidden><div class="detailMusic4"></div></div><div class="container1 detail-player-wrap" data-detail-index="5" hidden><div class="detailMusic5"></div></div><div class="container1 detail-player-wrap" data-detail-index="6" hidden><div class="detailMusic6"></div></div><div class="container1 detail-player-wrap" data-detail-index="7" hidden><div class="detailMusic7"></div></div><div class="container1 detail-player-wrap" data-detail-index="8" hidden><div class="detailMusic8"></div></div><div class="container1 detail-player-wrap" data-detail-index="9" hidden><div class="detailMusic9"></div></div><div class="container1 detail-player-wrap" data-detail-index="10" hidden><div class="detailMusic10"></div></div><div class="container1 detail-player-wrap" data-detail-index="11" hidden><div class="detailMusic11"></div></div><div class="container1 detail-player-wrap" data-detail-index="12" hidden><div class="detailMusic12"></div></div><div class="container1 detail-player-wrap" data-detail-index="13" hidden><div class="detailMusic13"></div></div><div class="container1 detail-player-wrap" data-detail-index="14" hidden><div class="detailMusic14"></div></div><div class="container1 detail-player-wrap" data-detail-index="15" hidden><div class="detailMusic15"></div></div><div class="container1 detail-player-wrap" data-detail-index="16" hidden><div class="detailMusic16"></div></div><div class="container1 detail-player-wrap" data-detail-index="17" hidden><div class="detailMusic17"></div></div><div class="container1 detail-player-wrap" data-detail-index="18" hidden><div class="detailMusic18"></div></div><div class="container1 detail-player-wrap" data-detail-index="19" hidden><div class="detailMusic19"></div></div>
+			</div>
+			<div class="home-detail-text">
+				<h3 id="homeDetailTitle"></h3>
+				<p class="home-meta" id="homeDetailMeta"></p>
+				<p class="home-detail-intro" id="homeDetailIntro"></p>
+				<a class="home-play" id="homeDetailPlay" href="#">回到卡片 →</a>
+			</div>
+		</section>
+
+
+  <div class="test-font2">'PingFang-SC-Regular'字体-多少岁月你好呀doyoudo123456</div>
+  <div class="test-font3">'传奇南安体'字体-想象之中 我在哪里doyoudo123456</div>
+  <div class="test-font4">'Avenir-Book'英文字体-1234567890</div>
+  <div class="test-font5">'鸿雷板书简体'字体-庐州月你好呀doyoudo123456</div>
+
+
+<!-- 导航栏 -->
+  <div class="Navi-Bar">
+    <div class="Navi-Bar-content">
+
+
+      <!-- logo企鹅 -->
+        <a href="https://i-found.github.io/">
+          <img class="img1" src="./img/企鹅.png?v=854de597">
+        </a>
+
+    <!-- 二级logo i-found -->
+      <a href="https://i-found.github.io/">
+        <img class="img2" src="./img/i-found.png?v=82de8603">
+      </a>
+
+      <!-- 站点版本号：每次推送 +1，刷新后看这里就能确定是不是最新版本 -->
+      <span class="site-version" id="siteVersion">V1.11.77</span>
+
+      <ul>
+        <li><a class="buttom first" href="https://i-found.github.io/">首页</a></li>
+        <li><a class="buttom" href="/music" target="_blank">音乐</a></li>
+        <li><a class="buttom" href="/interest" target="_blank">兴趣</a></li>
+        <li><a class="buttom" href="/record" target="_blank">记录</a></li>
+        <li><a class="buttom" href="/video" target="_blank">影视</a></li>
+        
+      </ul>
+
+<div class="nav-search" id="navSearch">
+	<button type="button" class="nav-search-toggle" id="navSearchToggle" aria-label="搜索"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg></button>
+	<input id="homeSearchInput" type="search" placeholder="搜索歌曲、歌手、日期…" autocomplete="off">
+	<section class="nav-search-results" id="homeSearchResults" hidden></section>
+</div>
+
+
+      
+
+
+
+
+
+
+    </div>
+
+  </div>
+
+
+<!-- 内容布局 -->
+<div class="content-layout">
+
+  <div class="bookmark1">
+
+
+
+
+<div class="content hero-content">
+  我们这一生做什么都是已经注定了的，他心想。你生存的方式都是你的才能所在。
+</div>
+<div class="author">---海明威《乞力马扎罗的雪》</div>
+</div>
+
+
+
+
+<!-- 音乐播放插件 -->
+  <div class="container">
+    <div class="music"></div>
+  </div>
+
+
+<div class="bookmark2">
+
+  <!-- 音乐播放插件 -->
+  <!-- 备注：此处js中"music"要被执行调用，否则music1不会被执行 -->
+    
+
+  <div class="bookmark2-left">
+<img src="./img/infinity-7227661.jpg?v=576effd2" alt="">
+  </div>
+  <div class="bookmark2-right">
+
+<ul>
+<li class="fit1">宜</li>
+<li class="fit2">自</li>
+<li class="fit3">律</li>
+</ul>
+
+
+
+  </div>
+
+</div>
+
+
+
+
+
+<div class="bookmark3">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music1"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/气象站台-cover.jpg?v=a8d77f72" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>气象站台</p>
+      <span>Uu（刘梦妤） · <time datetime="2021-02-14">2021/02/14</time></span>
+    </div>
+  </a>
+
+
+
+</div>
+
+
+
+<div class="bookmark3 new1">
+
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music19"></div>
+    </div>
+
+
+  <a  class="bookmark-content" href="#">
+
+    <div class="in-img">
+      <img src="./img/covers/十年-cover.jpg?v=9084e3ff" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>十年</p>
+      <span>南妮 · <time datetime="2021-12-20">2021/12/20</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+
+
+
+<div class="bookmark3">
+<!-- 音乐播放插件 -->
+  <div class="container1">
+    <div class="music2"></div>
+  </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/红色高跟鞋-cover.jpg?v=370f716a" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>红色高跟鞋</p>
+      <span>西柚 · <time datetime="2020-05-14">2020/05/14</time></span>
+
+    </div>
+  </a>
+
+
+
+</div>
+
+
+
+
+<div class="bookmark4">
+
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music3"></div>
+    </div>
+
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/潮汐-cover.jpg?v=878ba9cb" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>潮汐(DJ版)</p>
+      <span>傅梦彤 · <time datetime="2020-12-11">2020/12/11</time></span>
+
+    </div>
+  </a>
+
+
+
+</div>
+
+<!-- 到这里第一行 -->
+
+
+<!-- 日历计划：卡片＝本月迷你月历，点整块进全屏；点某一天写当天的计划（js/todo-calendar.js） -->
+<div class="bookmark5 todo-card" id="todoCard"></div>
+
+
+
+
+
+
+
+<div class="bookmark3 new1">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music4"></div>
+    </div>
+
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/一直很安静-cover.jpg?v=ff973e5f" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>一直很安静</p>
+      <span>阿桑 · <time datetime="2005-02-25">2005/02/25</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+
+
+
+
+<div class="bookmark4 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music5"></div>
+    </div>
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/爱你-陈芳语cover.jpg?v=751e8c0e" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>爱你</p>
+      <span>陈芳语 · <time datetime="2012-04-27">2012/04/27</time></span>
+
+    </div>
+  </a>
+
+
+
+
+
+</div>
+
+
+
+
+
+
+<div class="bookmark3 new1">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music6"></div>
+    </div>
+
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/白月光与朱砂痣.jpg?v=16688634" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>白月光与朱砂痣</p>
+      <span>大籽 · <time datetime="2021-01-07">2021/01/07</time></span>
+
+    </div>
+  </a>
+
+
+
+</div>
+
+
+
+
+<div class="bookmark4 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music7"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/下一站天后.jpg?v=e5235bbd" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>下一站天后</p>
+      <span>Twins · <time datetime="2003-04-29">2003/04/29</time></span>
+
+    </div>
+  </a>
+
+
+
+
+
+</div>
+
+<!-- 到这里第二大行 -->
+
+<div class="bookmark3 new1">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music8"></div>
+    </div>
+
+  <a  class="bookmark-content" href="https://www.btnull.re/tv/Jgen.html">
+    <div class="in-img">
+      <img src="./img/covers/tokyo-love-story-2020-poster.jpg?v=b0026a9c" alt="">
+    </div>
+
+    <div class="in-text">
+      <p class="Tokyo-color">I Found Myself</p>
+      <span>ZEFEAR,Teya Flow · <time datetime="2020-06-01">2020/06/01</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+
+
+
+<div class="bookmark3 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music9"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/爱你(Live).jpg?v=e6ef8e98" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>爱你(Live)</p>
+      <span>董又霖,陆定昊,黄新淳,林彦俊 · <time datetime="2018-04-06">2018/04/06</time></span>
+
+    </div>
+  </a>
+
+
+
+
+</div>
+
+
+
+
+
+<div class="bookmark3 new1">
+
+  <!-- 音乐播放插件 -->
+
+  <!-- 播放按钮统一跟随卡片主题色；如需单独配色，可给 .container1 加 colorbox-green / colorbox-orange -->
+    <div class="container1">
+      <div class="music10"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/forya-cover.jpg?v=caf9b890" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>for ya</p>
+      <span>蒋小呢 · <time datetime="2020-11-24">2020/11/24</time></span>
+    </div>
+  </a>
+
+
+</div>
+
+
+
+<div class="bookmark4 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music11"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/xinghua-xianwaiyu.jpg?v=c1d5a830" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>杏花弦外雨</p>
+      <span>CRITTY,司夏 · <time datetime="2013-05-03">2013/05/03</time></span>
+
+    </div>
+  </a>
+
+</div>
+
+
+<div class="bookmark3 new1">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music13"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/kiss and cry-cover.jpg?v=c8666a16" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>Kiss and Cry</p>
+      <span>《失恋巧克力恋人》插曲 · <time datetime="2014-02-26">2014/02/26</time></span>
+
+    </div>
+  </a>
+
+</div>
+
+<div class="bookmark3 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music14"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img class="Fruit" src="./img/covers/shengxia-de-guoshi-cover.jpg?v=b1fdfc78" alt="">
+    </div>
+
+    <div class="in-text">
+      <p class="Fruit-Color">盛夏的果实</p>
+      <span>莫文蔚 · <time datetime="2000-06-16">2000/06/16</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+<div class="bookmark3 new1">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music15"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/zhifouzhifou-cover.jpg?v=f9c1e506" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>知否知否</p>
+      <span>胡夏,郁可唯 · <time datetime="2018-12-27">2018/12/27</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+<div class="bookmark4 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music16"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img class="rain" src="./img/covers/雨水-cover.jpg?v=e008a26c" alt="">
+    </div>
+
+    <div class="in-text">
+      <p class="Rain-Color">雨水</p>
+      <span>音阙诗听,李佳思 · <time datetime="2020-07-06">2020/07/06</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+
+
+
+
+
+
+
+<div class="bookmark3 new1">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music17"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/feifei-57th-unsent-cover.jpg?v=3e323ff5" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>第57次取消发送</p>
+      <span>菲菲公主 · <time datetime="2025-02-10">2025/02/10</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+
+<div class="bookmark3 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music18"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/TheStar-cover.jpg?v=61303997" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>TheStar</p>
+      <span>音阙诗听,李佳思 · <time datetime="2017-06-29">2017/06/29</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+
+
+<div class="bookmark3 new1">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music20"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/富士山下-cover.jpg?v=af745820" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>富士山下</p>
+      <span>陈奕迅 · <time datetime="2006-11-11">2006/11/11</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+
+
+<div class="bookmark4 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music40"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/坏女孩-cover.jpg?v=c2db36b0" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>坏女孩</p>
+      <span>徐良,小凌 · <time datetime="2011-12-26">2011/12/26</time></span>
+
+    </div>
+  </a>
+
+
+</div>
+
+<!-- 到这里第三行 -->
+
+<div class="only-bookmark new1">
+
+  <!-- 音乐播放插件 -->
+    <div class="container1 foxbox">
+      <div class="music12"></div>
+    </div>
+
+
+
+<a href="#"></a>
+<span>doyoudo</span>
+
+
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</div>
+
+
+
+
+
+  <!-- 背景音乐 -->
+
+  
+
+<!-- 时间展示 -->
+
+
+
+
+<!-- 全屏壁纸（屏保）模式：双击有动态壁纸的介绍封面进入，Esc 或再双击退出 -->
+<div class="screensaver" id="screensaver" hidden>
+  <img class="screensaver-poster" id="screensaverPoster" alt="" aria-hidden="true">
+  <video class="screensaver-video" id="screensaverVideo" muted loop playsinline preload="auto" aria-hidden="true"></video>
+  <div class="screensaver-scrim"></div>
+  <div class="screensaver-overlay">
+    <div class="screensaver-time" id="ssTime">
+      <span class="ss-slot"><span class="ss-cur">0</span></span>
+      <span class="ss-slot"><span class="ss-cur">0</span></span>
+      <span class="ss-colon">:</span>
+      <span class="ss-slot"><span class="ss-cur">0</span></span>
+      <span class="ss-slot"><span class="ss-cur">0</span></span>
+    </div>
+    <div class="screensaver-date" id="ssDate"></div>
+  </div>
+  <!-- 三行歌词：上一句 / 当前句 / 下一句，内容由 js/detail-lyric.js 按音频进度填 -->
+  <div class="screensaver-lyric" id="ssLyric" hidden>
+    <p class="ss-lyric-row is-pre"></p>
+    <p class="ss-lyric-row is-cur"></p>
+    <p class="ss-lyric-row is-next"></p>
+  </div>
+  <div class="screensaver-hint" id="ssHint">双击或按 Esc 退出</div>
+</div>
+
+<!-- 回顶部标签 -->
+<div class="to-top">
+  <a href="#top" target="_self">
+    <img src="./img/向上.png?v=5db60fef">
+  </a>
+
+</div>
+
+
+
+<!-- 底部链接栏 -->
+<div class="footer-Bar">
+
+  <!-- 这里放置wave背景特效 ，此处script只能放在section后面，否则不行哦-->
+  <section class="doc doc--bg2">
+    
+    <canvas id="canvas" style="position:absolute;top:0px;left:0px;z-index:1;"></canvas>
+  </section>
+
+
+
+  <script type="text/javascript">
+    var canvas = document.getElementById('canvas');
+    var ctx = canvas.getContext('2d');
+    canvas.width = canvas.parentNode.offsetWidth;
+    canvas.height = canvas.parentNode.offsetHeight;
+
+
+    //如果浏览器支持requestAnimFrame则使用requestAnimFrame否则使用setTimeout
+    window.requestAnimFrame = (function(){
+    return  window.requestAnimationFrame       ||
+            window.webkitRequestAnimationFrame ||
+            window.mozRequestAnimationFrame    ||
+            function( callback ){
+              window.setTimeout(callback, 1000 / 60);
+            };
+    })();
+    //初始角度为0
+    var step = 0;
+    //定义三条不同波浪的颜色
+    var lines = ["rgba(97,191,173,1)","rgba(255,117,140,1)","rgba(254,225,64,1)"];
+
+    function loop(){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        step++;
+        //画3个不同颜色的矩形
+        for(var j = lines.length - 1; j >= 0; j--) {
+            ctx.fillStyle = lines[j];
+            //每个矩形的角度都不同，每个之间相差45度
+            var angle = (step+j*45)*Math.PI/180;
+            var deltaHeight   = Math.sin(angle) * 50;
+            var deltaHeightRight   = Math.cos(angle) * 50;
+            ctx.beginPath();
+            ctx.moveTo(0, canvas.height/2+deltaHeight);
+            ctx.bezierCurveTo(canvas.width /2, canvas.height/2+deltaHeight-50, canvas.width / 2, canvas.height/2+deltaHeightRight-50, canvas.width, canvas.height/2+deltaHeightRight);
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.lineTo(0, canvas.height);
+            ctx.lineTo(0, canvas.height/2+deltaHeight);
+            ctx.closePath();
+            ctx.fill();
+        }
+        requestAnimFrame(loop);
+    }
+    loop();
+  </script>
+
+
+
+
+  
+  <!-- 这里如果注释掉会影响theYear、theDate的显示，因为JavaScript中theClock在theYear、TheYear的上方。可以在JavaScript中调整顺序。 -->
+
+
+
+</div>
+
+
+
+
+
+
+
+
+
+</div>
+<!-- 这个js要放在引用时间的后面才有作用 -->
+<script src="./js/lately.min.js?v=2dc68d77"></script>
+<script>
+  Lately({
+      'target' : '.lately-a,.lately-b,.lately-c'
+  })
+</script>
+
+<!-- 音乐播放插件的js,要放在内容的后面才能生效 -->
+    <script src="./dist/meplayer.min.js?v=e94135f0"></script>
+    <script src="main.js?v=0b406cdf"></script>
+    <!-- 介绍页卡片的随机壁纸池（只给首帧图 + 全屏视频用） -->
+    <script src="js/home-wallpapers.js?v=322c59b7"></script>
+    <!-- 拼音搜索：tianmao / tm 也能搜到「天猫」 -->
+    <script src="js/pinyin-data.js?v=ccab0a6c"></script>
+    <script src="js/pinyin.js?v=54e83b5c"></script>
+    <!-- 搜索历史：每页各存一份，面板里可单条删除、可一次清空 -->
+    <script src="js/search-history.js?v=b0b61fd9"></script>
+    <script src="js/todo-calendar.js?v=48539b4e"></script>
+    <!-- 全屏壁纸页的三行歌词：跟着详情页播放器的进度走 -->
+    <script src="js/detail-lyric.js?v=e7395b6d"></script>
+
+<script type="text/javascript">
+(function(){
+var detail=document.getElementById("homeDetail");
+var ssClickTimer=null;          /* 详情封面单击/双击共用：双击时用来掐掉第一下 click 的播放切换 */
+var ssClickSuppressUntil=0;     /* 双击进屏保后，第二下 click 紧跟在后，别让它顺手把歌切一下 */
+var homeIntros=[
+"以雨后站台为意象，写一段单向奔赴最后无疾而终的感情，嗓音温柔克制，是 Uu 早期受到关注的作品之一。",
+"翻唱自陈奕迅的经典，十年时间让感情从熟悉变成陌生，南妮的女声版本唱得更柔和，收录在专辑《唱醉你》中。",
+"翻唱自蔡健雅的代表作，借一双红色高跟鞋写都市女性在爱情里的态度与底气，西柚的版本在短视频平台传唱很广。",
+"以潮汐涨落比喻感情的忽近忽远，DJ 版节奏更明快，是傅梦彤传唱度较高的一首歌。",
+"阿桑为《仙剑奇侠传》演唱的插曲，方文山作词，写一份安静到不打扰的守护，后来收录在专辑《寂寞在唱歌》中。",
+"陈芳语出道专辑《Kimberley》的主打歌，也是偶像剧《翻糖花园》的片尾曲，旋律甜美直接，是她最广为人知的作品。",
+"借“白月光”和“朱砂痣”两个意象，写爱而不得的两种遗憾，大籽的原唱版本在 2021 年初走红。",
+"Twins 的粤语代表作，写一个普通女孩一路坚持、最终站上舞台成为天后的故事，励志又朗朗上口。",
+"ZEFEAR 与 Teya Flow 合作的英文电子流行曲，作为《东京爱情故事 2020》的插曲，讲在感情与城市中寻找真正的自己。",
+"《偶像练习生》表演曲目合集中的现场版，由董又霖、陆定昊、黄新淳、林彦俊四人合唱，舞台感比录音室版更直接。",
+"蒋小呢的原唱，又名《给你呀》，把喜欢的心意写成一首轻快的歌，2020 年底在网易云音乐走红。",
+"CRITTY 与司夏合唱的古风歌，收录在 EP《弦上春雪》中，杏花、弦乐与江南意象交织，讲一段才子佳人的相思。",
+"日剧《失恋巧克力恋人》的插曲，由 Ken Arai 创作，旋律轻快中带着失恋后的苦笑与释然。",
+"莫文蔚的代表作之一，改编自日语歌《水色》，写盛夏爱情里“也许放弃才能靠近你”的矛盾心情。",
+"电视剧《知否知否应是绿肥红瘦》的主题曲，胡夏与郁可唯对唱，歌名取意李清照的词，写明兰式的含蓄深情。",
+"音阙诗听“二十四节气”系列中的雨水一曲，由李佳思演唱，以春雨写思念与时节流转。",
+"菲菲公主演唱的网络流行歌，写把想说的话反复编辑、最后还是取消发送的暗恋心事，2025 年初发行。",
+"音阙诗听出品、李佳思演唱的中英双语歌，歌里一面是仰望星空，一面是“只能是我出现在你眼中”的陪伴约定，2017 年发行。",
+"陈奕迅的粤语代表作，林夕以富士山作比：喜欢一个人就像看一座搬不走的山，副歌那句“谁能凭爱意要富士山私有”写的是爱而不得时，学会把占有换成欣赏。收录在 2006 年专辑《What's Going On...?》中。",
+"徐良作词作曲、与好友小凌合唱的作品，2011 年收录在首张个人专辑《不良少年》中。男生唱“我喜欢坏坏的女友”，女生唱“明明是为你才会改变”，一唱一和写的都是少年时代那种别扭的爱——嘴上装作不在乎，心里其实全是对方。"
+];
+var homeCards=[];
+document.querySelectorAll(".in-text").forEach(function(t,idx){
+var wrap=t.closest(".bookmark3, .bookmark4");
+if(!wrap) return;
+var titleEl=t.querySelector("p");
+var spanEl=t.querySelector("span");
+var timeEl=t.querySelector("time");
+var imgEl=wrap.querySelector(".in-img img");
+var singer="";
+if(spanEl){ singer=spanEl.textContent.split("·")[0].trim(); }
+homeCards.push({el:wrap, link:t.closest("a.bookmark-content"), title:titleEl?titleEl.textContent.trim():"", singer:singer, date:timeEl?timeEl.textContent.trim():"", cover:imgEl?imgEl.getAttribute("src"):"", intro:homeIntros[idx]||""});
+});
+function scrollBelowNav(el){ var nav=document.querySelector(".Navi-Bar"); var navH=nav?nav.offsetHeight:60; var top=el.getBoundingClientRect().top + window.scrollY - navH - 20; window.scrollTo({top:top,behavior:"smooth"}); }
+var currentHomeKey=-1;
+var detailPlayObserver=null;
+function showDetailPlayer(key){ document.querySelectorAll(".detail-player-wrap").forEach(function(w){ w.hidden=(parseInt(w.getAttribute("data-detail-index"),10)!==key); }); }
+function syncPlayersBySrc(active){
+/* active 为本次真正触发播放的 audio，避免用“文档里最后一个非暂停的 audio”去猜，
+   否则点了 A 又会被文档靠后的 B 覆盖，导致 A 刚播就被停掉（表现为无法切回上一首）。 */
+var playing=active||null;
+var containers=document.querySelectorAll(".meplayer-container, .meplayer-container-mini");
+if(!playing){
+document.querySelectorAll("audio").forEach(function(a){ if(!a.paused) playing=a; });
+}
+if(playing){
+var pfn=(playing.getAttribute("src")||playing.src||"").split("/").pop();
+document.querySelectorAll("audio").forEach(function(a){ if(a!==playing&&!a.paused) a.pause(); });
+containers.forEach(function(cont){ var a=cont.querySelector("audio"); var fn=a?((a.getAttribute("src")||a.src||"").split("/").pop()):""; cont.classList.toggle("meplayer-isplaying", fn===pfn&&fn!==""); });
+} else {
+containers.forEach(function(cont){ cont.classList.remove("meplayer-isplaying"); });
+}
+}
+window.syncPlayersBySrc=syncPlayersBySrc;
+if(!window.__srcSyncBound){ window.__srcSyncBound=true;
+document.addEventListener("play",function(ev){ if(ev.target&&ev.target.tagName==="AUDIO"){ var act=ev.target; setTimeout(function(){ syncPlayersBySrc(act); },30); } },true);
+document.addEventListener("pause",function(ev){ if(ev.target&&ev.target.tagName==="AUDIO") setTimeout(function(){ syncPlayersBySrc(); },30); },true);
+document.addEventListener("ended",function(ev){ if(ev.target&&ev.target.tagName==="AUDIO") setTimeout(function(){ syncPlayersBySrc(); },30); },true);
+}
+
+/* 详情卡片与主页卡片共用同一个播放模块：
+   详情页按钮不播放自己那份 audio，而是直接切换主页对应的播放器，
+   这样两个按钮的图标与播放/暂停状态始终一致，也不会出现双音频同时播放。 */
+function findMainAudioByFile(fn){
+var found=null;
+document.querySelectorAll("audio").forEach(function(a){
+if(a.closest&&a.closest('[class^="detailMusic"]')) return;
+var f=(a.getAttribute("src")||a.src||"").split("/").pop();
+if(f===fn) found=a;
+});
+return found;
+}
+function bindDetailButtons(){
+document.querySelectorAll('[class^="detailMusic"]').forEach(function(det){
+var da=det.querySelector("audio"); if(!da) return;
+var fn=(da.getAttribute("src")||da.src||"").split("/").pop();
+var main=findMainAudioByFile(fn); if(!main) return;
+try{ da.preload="none"; da.pause(); }catch(e){}
+var btn=det.querySelector(".meplayer-control-play"); if(!btn) return;
+/* 详情页按钮外扩了滚轮热区（.home-detail-cover-wrap .container1::after），
+   伪元素盖在圆上，click 的 target 会变成 .container1 而不是按钮本身，
+   所以播放/暂停与滚轮统一挂在 .container1 上，点在热区任意位置都能用。 */
+var wheelHost=btn.closest(".container1")||btn;
+/* 单击先延迟 230ms 再判定播放/暂停：双击进全屏时，第一下 click 不该顺手把歌停了。
+   第二下 click 会重设定时器、dblclick 再清一次，最终只保留"进全屏"一个动作 */
+wheelHost.addEventListener("click",function(ev){
+ev.stopImmediatePropagation(); ev.preventDefault();
+clearTimeout(ssClickTimer);
+if(Date.now()<ssClickSuppressUntil) return;   /* 这一下属于「双击进全屏」的后半截，不切歌 */
+ssClickTimer=setTimeout(function(){
+  if(main.paused){ var p=main.play(); if(p&&p.catch) p.catch(function(){}); } else { main.pause(); }
+},230);
+},true);
+/* 插件的滚轮调音量挂在它自己的 click 处理里，上面的 stopImmediatePropagation 把它拦掉了，
+   所以详情页按钮滚轮没用、只会滚页面。这里补一份等价实现：滚轮调主播放器音量并阻止页面滚动。 */
+var volTimer=null;
+function showVolumeIcon(){
+var mini=btn.closest(".meplayer-container-mini");
+if(!mini) return;
+mini.classList.add("meplayer-adjusting-volume");
+var ic=mini.querySelector(".meplayer-volume-bg i");
+if(ic) ic.style.opacity=main.volume;      /* 与插件一致：图标透明度即音量 */
+clearTimeout(volTimer);
+volTimer=setTimeout(function(){ mini.classList.remove("meplayer-adjusting-volume"); },1000);
+}
+wheelHost.addEventListener("wheel",function(ev){
+ev.preventDefault();
+ev.stopPropagation();
+var step=0.05;
+if(ev.deltaY<0){ main.volume=Math.min(1, main.volume+step); }
+else if(ev.deltaY>0){ main.volume=Math.max(0, main.volume-step); }
+showVolumeIcon();
+},{passive:false});
+});
+}
+bindDetailButtons();
+
+/* 介绍页卡片的壁纸：每次打开卡片从池子里发一张（洗牌袋，一轮内不重复），
+   小图只显示它的首帧图；视频留到点全屏才加载播放。
+   池子见 js/home-wallpapers.js，加素材只改那一个文件。 */
+var hwCur=null;
+/* 详情小图的封面：始终是卡片自己在首页用的那张图。
+   壁纸的静帧和视频都留到进全屏那一刻才请求，详情页阶段一个字节都不多下。
+   双缓冲保留着——先用真在内存里的这张垫住，避免切卡时短暂画着上一首的封面。 */
+function setDetailCover(c){
+var im=document.getElementById("homeDetailCover"); if(!im||!c) return;
+var target=c.cover; if(!target) return;
+if(im.getAttribute("src")===target) return;
+var key=currentHomeKey;
+var pre=new Image();
+pre.onload=function(){
+  if(currentHomeKey!==key) return;   // 期间又换卡了，别拿上一个请求的结果去覆盖
+  im.src=target;
+};
+pre.src=target;
+}
+function openHome(key){
+var c=homeCards[key]; if(!c) return;
+hwCur=window.nextHomeWallpaper?window.nextHomeWallpaper():null;
+document.getElementById("homeDetailCover").alt=c.title;
+document.getElementById("homeDetailTitle").textContent=c.title;
+document.getElementById("homeDetailMeta").textContent=c.singer+" · "+c.date;
+document.getElementById("homeDetailIntro").textContent=c.intro;
+document.getElementById("homeDetailPlay").setAttribute("data-card",key);
+currentHomeKey=key;
+setDetailCover(c);
+if(coverWrap) coverWrap.classList.toggle("has-wallpaper",!!hwCur);
+document.body.classList.add("home-detail-open");
+showDetailPlayer(key);
+detail.hidden=false;
+scrollBelowNav(detail);
+setTimeout(syncPlayersBySrc,0);
+/* 静默预热这条壁纸的静帧（约 170KB）。只预热图、不碰视频：
+   不预热的话第一次点全屏要现下这张图，那段时间是黑底，
+   正是「第一次进全屏黑一下」的来源；视频仍然只在全屏才请求。 */
+setTimeout(function(){ preloadSsPoster(hwCur); },600);
+}
+function preloadSsPoster(wp){
+if(!wp||!wp.poster) return;
+if(preloadSsPoster.done===wp.poster) return;
+preloadSsPoster.done=wp.poster;
+(new Image()).src=wp.poster;
+}
+/* ---- 播放按钮统一显示逻辑：默认不常显，鼠标凑到按钮附近才出现；移开后原地停 3 秒，
+   再用 2 秒渐隐（最多 5 秒彻底消失），外圈那圈蓝粉光环跟着一起转、一起散。
+   触发范围收在按钮自己身上（半径 HOVER_R），不再整张卡片/整块封面都算 —— 否则鼠标随便划过去就误触。 */
+var HOVER_R=30;
+function bindHoverRing(host, getCenter){
+var holdT=null, fadeT=null, armed=false;
+function show(){
+  armed=false;
+  clearTimeout(holdT); clearTimeout(fadeT);
+  host.classList.remove("play-fading");
+  host.classList.add("play-visible");
+}
+function hide(){
+  clearTimeout(holdT); clearTimeout(fadeT);
+  /* 先原地停 3 秒（保持 play-visible 不动），再交给 play-fading 走 2 秒渐隐 */
+  holdT=setTimeout(function(){
+    host.classList.remove("play-visible");
+    host.classList.add("play-fading");
+    fadeT=setTimeout(function(){ host.classList.remove("play-fading"); },2000);
+  },3000);
+}
+function reset(){
+  armed=false;
+  clearTimeout(holdT); clearTimeout(fadeT);
+  host.classList.remove("play-visible","play-fading");
+}
+host.addEventListener("mousemove",function(ev){
+  var c=getCenter();
+  if(!c) return;
+  var dx=ev.clientX-c.x, dy=ev.clientY-c.y;
+  if(dx*dx+dy*dy<=HOVER_R*HOVER_R){ show(); return; }
+  if(!armed){ armed=true; hide(); }        // 已经离开按钮范围，只启动一次计时
+});
+host.addEventListener("mouseleave",function(){ armed=false; hide(); });
+return {show:show,hide:hide,reset:reset};
+}
+/* 详情封面：所有介绍卡片都用这套显隐，热区就是封面正中间那个按钮 */
+var coverWrap=document.querySelector(".home-detail-cover-wrap");
+var coverRing=coverWrap?bindHoverRing(coverWrap,function(){
+  var r=coverWrap.getBoundingClientRect();
+  return {x:r.x+r.width/2, y:r.y+r.height/2};
+}):null;
+function resetPlayRing(){ if(coverRing) coverRing.reset(); }
+/* 首页每张卡片：以卡片里那个小按钮的圆心为准（doyoudo 那块 .only-bookmark 不是这个类型，不做） */
+document.querySelectorAll(".bookmark3, .bookmark4").forEach(function(card){
+bindHoverRing(card,function(){
+  var m=card.querySelector(".meplayer-container-mini");
+  if(!m) return null;
+  var r=m.getBoundingClientRect();
+  return {x:r.x+r.width/2, y:r.y+r.height/2};
+});
+});
+/* 真用手指/触控笔操作时，给 body 打个标记，让按钮退回常显；
+   用鼠标（哪怕是带触摸屏的笔记本）完全不受影响 */
+window.addEventListener("pointerdown", function(ev){
+if(ev.pointerType==="touch") document.body.classList.add("touch-mode");
+}, {passive:true});
+/* ---- 全屏壁纸（屏保）模式 ----
+   双击有动态壁纸的介绍封面进入：铺满黑底、放原始分辨率视频，中间叠当前日期时间。
+   细节（字体、位置、渐入渐出等）先按最简实现，后面再调。 */
+/* 页面一加载就把时钟字体预热掉（它只有 1.1KB）。否则要等第一次进屏保、
+   浏览器发现要用这个 family 才去下载，那一下就会先看到回退字体、再跳成 X-点黑。 */
+try{ if(document.fonts&&document.fonts.load) document.fonts.load('normal 100px "X-点黑"'); }catch(e){}
+var ssBox=document.getElementById("screensaver");
+var ssVideo=document.getElementById("screensaverVideo");
+var ssPosterEl=document.getElementById("screensaverPoster");
+var ssTimeEl=document.getElementById("ssTime");
+var ssDateEl=document.getElementById("ssDate");
+var ssHintEl=document.getElementById("ssHint");
+var ssTimer=null, ssHintTimer=null, ssDateCache="";
+function pad2(n){ return n<10?"0"+n:""+n; }
+/* 底部那行提示：平时不显示，只有动了鼠标或敲了键才亮 3 秒，然后自己渐隐 */
+function bumpScreensaverHint(){
+if(!ssBox||ssBox.hidden||!ssHintEl) return;
+ssHintEl.classList.add("show");
+clearTimeout(ssHintTimer);
+ssHintTimer=setTimeout(function(){ ssHintEl.classList.remove("show"); },3000);
+}
+function clearScreensaverHint(){
+if(!ssHintEl) return;
+clearTimeout(ssHintTimer); ssHintTimer=null;
+ssHintEl.classList.remove("show");
+}
+/* 空格：暂停/继续当前卡片正在放的那首歌（详情页按钮走的就是这条链路，直接借它的点击） */
+function toggleDetailPlayback(){
+var host=null;
+document.querySelectorAll(".home-detail-cover-wrap .container1").forEach(function(el){ if(!el.hidden) host=el; });
+if(host) host.click();
+}
+/* 时间按位拆成四个格子：哪一位变了就单独走一遍「旧的上移模糊淡出、新的从下面顶上来」 */
+var ssSlots=ssTimeEl?[].slice.call(ssTimeEl.querySelectorAll(".ss-slot")):[];
+var ssClockReady=false;
+function setScreensaverDigit(slot,ch){
+if(!slot) return;
+var cur=slot.querySelector(".ss-cur");
+if(cur&&cur.textContent===ch) return;
+var next=document.createElement("span");
+next.textContent=ch;
+if(!ssClockReady||!cur){          // 刚进屏保：直接落位，不播切换动画
+  slot.innerHTML="";
+  next.className="ss-cur";
+  slot.appendChild(next);
+  return;
+}
+next.className="ss-cur ss-in";
+slot.appendChild(next);
+next.addEventListener("animationend",function(){ next.classList.remove("ss-in"); },{once:true});
+cur.classList.remove("ss-cur");
+cur.classList.add("ss-out");
+setTimeout(function(){ if(cur.parentNode===slot) slot.removeChild(cur); },560);
+}
+function tickScreensaverClock(){
+var d=new Date();
+if(ssTimeEl){
+  var chars=pad2(d.getHours())+pad2(d.getMinutes());
+  for(var i=0;i<ssSlots.length;i++) setScreensaverDigit(ssSlots[i],chars.charAt(i));
+}
+if(ssDateEl){
+  var dtxt=d.getFullYear()+"年"+(d.getMonth()+1)+"月"+d.getDate()+"日 星期"+"日一二三四五六".charAt(d.getDay());
+  if(dtxt!==ssDateCache){          // 日期一天才变一次，文本没变就不重建
+    ssDateCache=dtxt;
+    var dhtml="";
+    for(var di=0;di<dtxt.length;di++){
+      var dc=dtxt.charAt(di);
+      dhtml+='<span class="ss-dch">'+(dc===" "?"&nbsp;":dc)+"</span>";
+    }
+    ssDateEl.innerHTML=dhtml;
+  }
+}
+alignScreensaverTime();
+ssClockReady=true;
+}
+/* 数字的墨迹宽度并不一样（DIN 的 "1" 只有 "8/4" 的一半宽），四个等宽槽居中排下来，
+   整行的视觉重心会往宽数字那边偏，日期看着就像歪了。这里量一次真实墨迹外接框，
+   把整块时钟平移回正中——跟字体无关，换成任何字体都不会再歪。 */
+var ssAlignCtx=null;
+function alignScreensaverTime(){
+if(!ssTimeEl||!ssSlots.length) return;
+if(!ssAlignCtx) ssAlignCtx=document.createElement("canvas").getContext("2d");
+var cs=getComputedStyle(ssTimeEl);
+ssAlignCtx.font=(cs.fontStyle||"normal")+" "+(cs.fontWeight||"normal")+" "+cs.fontSize+" "+cs.fontFamily;
+var box=ssTimeEl.getBoundingClientRect(); if(!box.width) return;
+var mid=box.left+box.width/2;
+var left=Infinity, right=-Infinity;
+for(var i=0;i<ssSlots.length;i++){
+  var sp=ssSlots[i].querySelector(".ss-cur"); if(!sp) continue;
+  var ch=(sp.textContent||"").trim(); if(!ch) continue;
+  var m=ssAlignCtx.measureText(ch);
+  var r=ssSlots[i].getBoundingClientRect();
+  var d=(m.actualBoundingBoxRight-m.actualBoundingBoxLeft-m.width)/2;   // 墨迹中心相对槽中心的偏移
+  var h=(m.actualBoundingBoxRight+m.actualBoundingBoxLeft)/2;           // 墨迹半宽
+  var c=r.left+r.width/2+d;
+  if(c-h<left) left=c-h;
+  if(c+h>right) right=c+h;
+}
+if(!isFinite(left)||!isFinite(right)) return;
+/* canvas 不知道 letter-spacing：每个数字后面的字距会把文本在槽里整体推左 ls/2，
+   这个量不补掉就会稳定偏左一点点（实测约 1px）。 */
+var ls=parseFloat(cs.letterSpacing); if(!isFinite(ls)) ls=0;
+var dx=(left+right)/2-mid-ls/2;
+ssTimeEl.style.transform=Math.abs(dx)>0.2?"translateX("+(-dx).toFixed(2)+"px)":"";
+}
+/* 字体真正就绪后再校一次：预热是异步的，首次那一下可能还在用回退字体量。 */
+if(document.fonts&&document.fonts.ready){
+  document.fonts.ready.then(function(){ if(ssClockReady) alignScreensaverTime(); });
+}
+var ssEnterAt=0;      // 本次进屏保的时刻，用来给「模糊→清晰」留一个最短展示时间
+var ssRevealTimer=null;
+function ssReveal(){
+if(!ssBox||ssBox.hidden||!ssVideo) return;
+/* 视频来得快时也让模糊静帧停一下：
+   否则「按下全屏」和「画面变了」是同一帧，看着像闪了一下，不像过渡。 */
+var wait=420-(Date.now()-ssEnterAt);
+if(wait>0){ clearTimeout(ssRevealTimer); ssRevealTimer=setTimeout(ssReveal,wait); return; }
+ssVideo.classList.add("is-ready");        // 视频层淡入
+ssBox.classList.remove("is-loading");     // 静帧去模糊
+ssBox.classList.add("is-playing");        // 静帧退场，之后只留视频在合成
+}
+/* 进屏保。
+   两种情况分开走，别混：
+   · 这条视频已经整条缓冲好（同一次详情里第二次点全屏）→ 直接出动态视频，
+     什么都不挡。再演一遍「静帧→视频」等于把已经就绪的画面盖起来，纯属添乱。
+   · 还没加载 → 铺静帧、模糊 16px 当加载占位，canplay 后去模糊 + 淡入。
+   两种情况都不会用卡片自己的封面图过渡，那是详情页的东西，出现在全屏就是串画面。 */
+function openScreensaver(){
+var c=homeCards[currentHomeKey]; if(!c) return;
+var wp=hwCur; if(!wp||!wp.src||!ssBox||!ssVideo) return;
+clearTimeout(ssClickTimer);              // 双击的第一下 click 会被顶掉，别去切播放
+ssClickSuppressUntil=Date.now()+520;     // 双击的后半截 click 同样不该切歌
+resetPlayRing();
+
+/* 已经可播：readyState>=3 说明能连续播，且必须还是同一条片子 */
+var cached=ssVideo.getAttribute("data-src")===wp.src&&ssVideo.readyState>=3;
+
+ssEnterAt=Date.now();
+clearTimeout(ssRevealTimer);
+ssBox.classList.remove("is-loading","is-playing");
+ssBox.classList.toggle("is-instant",cached);
+ssVideo.classList.remove("is-ready");
+
+if(cached){
+  /* 直接上视频：静帧、背景图都撤掉，别留一层半透明的东西在前面 */
+  ssBox.style.backgroundImage="";
+  if(ssPosterEl) ssPosterEl.removeAttribute("src");
+}else{
+  /* 加载占位：静帧先铺满。img 必须先摘旧源再挂新源，
+     否则会一直画着上一条壁纸的静帧，直到新图下载完——正是「第一眼是别的视频」的老毛病。 */
+  if(wp.poster) ssBox.style.backgroundImage='url("'+wp.poster+'")';
+  if(ssPosterEl){
+    ssPosterEl.removeAttribute("src");
+    if(wp.poster) ssPosterEl.src=wp.poster;
+  }
+  ssBox.classList.add("is-loading");
+}
+
+/* hidden 必须在 ssReveal 之前放开：它一进门就判 hidden，
+   否则「已经缓冲好、当场 reveal」这条快速通道会被自己挡掉（第二次进全屏卡在模糊静帧的元凶） */
+ssBox.hidden=false;
+void ssBox.offsetWidth;                 // 先落一次布局，下面马上要拿它进全屏
+
+ssVideo.pause();
+if(cached){
+  /* 源不变、数据都在，只补上淡入状态 */
+  ssVideo.preload="auto";
+  ssVideo.classList.add("is-ready");
+  ssBox.classList.add("is-playing");
+}else{
+  if(ssVideo.getAttribute("data-src")!==wp.src){
+    ssVideo.setAttribute("data-src",wp.src);
+    ssVideo.src=wp.src;
+  }
+  ssVideo.preload="auto";
+  if(wp.poster) ssVideo.poster=wp.poster;
+  ssVideo.removeEventListener("canplay",ssReveal);
+  ssVideo.addEventListener("canplay",ssReveal);
+  if(ssVideo.readyState>=3) ssReveal();
+}
+
+/* 全屏请求必须趁用户手势还新鲜时发出去。原来排在视频 play() 之后，
+   大视频一开播就抢主线程，请求常被拖到激活失效，表现就是"点很多次才进一次" */
+var req=ssBox.requestFullscreen||ssBox.webkitRequestFullscreen;
+if(req){ try{ var r=req.call(ssBox); if(r&&r.catch) r.catch(function(){}); }catch(e){} }
+clearScreensaverHint();          // 刚进来不显示提示，等有操作再说
+ssClockReady=false;              // 首次落位不播切换动画
+tickScreensaverClock();
+clearInterval(ssTimer); ssTimer=setInterval(tickScreensaverClock,1000);
+var p=ssVideo.play(); if(p&&p.catch) p.catch(function(){});
+}
+function closeScreensaver(){
+if(!ssBox||ssBox.hidden) return;
+clearInterval(ssTimer); ssTimer=null;
+clearTimeout(ssRevealTimer);
+clearScreensaverHint();
+if(ssVideo) ssVideo.pause();
+ssBox.hidden=true;
+/* 屏保层整块收起：静帧、模糊状态一起清掉，别让它们跟着回详情页 */
+ssBox.classList.remove("is-loading","is-playing","is-instant");
+if(ssPosterEl) ssPosterEl.removeAttribute("src");
+if(document.fullscreenElement||document.webkitFullscreenElement){
+  var ex=document.exitFullscreen||document.webkitExitFullscreen;
+  if(ex){ try{ var r=ex.call(document); if(r&&r.catch) r.catch(function(){}); }catch(e){} }
+}
+/* 退回详情页：小图必须还原成卡片自己的封面，不能被壁纸静帧顶掉 */
+var cc=homeCards[currentHomeKey];
+if(cc) setDetailCover(cc);
+}
+document.addEventListener("fullscreenchange",function(){ if(!document.fullscreenElement) closeScreensaver(); });
+document.addEventListener("webkitfullscreenchange",function(){ if(!document.webkitFullscreenElement) closeScreensaver(); });
+/* 屏保开着时接管键盘：Esc 只退屏保（别让后面那条「Esc 关详情」把卡片也关了），
+   空格暂停/继续当前卡片的歌，任意按键都亮一下底部提示 */
+document.addEventListener("keydown",function(ev){
+if(!ssBox||ssBox.hidden) return;
+if(ev.key==="Escape"){ ev.stopPropagation(); closeScreensaver(); return; }
+bumpScreensaverHint();
+if(ev.key===" "||ev.code==="Space"){
+  ev.preventDefault(); ev.stopPropagation();
+  toggleDetailPlayback();
+}
+},true);
+/* 双击判定自己算，不再用浏览器原生 dblclick。
+   原生 dblclick 跟随系统的「双击速度」（很多机器只认 300ms 内、鼠标抖动也算失败），
+   手稍慢一点浏览器就只派发两次普通 click，表现就是「双击好几次才进得去一次」。
+   这里按 pointerdown 计时：550ms 内、同一小块区域内再来一下就认，容错大得多。 */
+function bindDoubleTap(el,fn){
+var last=0, lx=0, ly=0;
+el.addEventListener("pointerdown",function(ev){
+  if(ev.button!==0) return;                              // 只认左键与触摸
+  var now=Date.now();
+  if(now-last<550 && Math.abs(ev.clientX-lx)<44 && Math.abs(ev.clientY-ly)<44){
+    last=0; fn(ev); return;                              // 复位，别让三连击再触发一次
+  }
+  last=now; lx=ev.clientX; ly=ev.clientY;
+},{passive:true});
+}
+if(ssBox){
+bindDoubleTap(ssBox,function(){ closeScreensaver(); });
+ssBox.addEventListener("mousemove",bumpScreensaverHint);
+}
+if(coverWrap){
+bindDoubleTap(coverWrap,function(){
+  var c=homeCards[currentHomeKey]; if(!c) return;
+  if(!hwCur) return;                     // 这张卡没分到壁纸（池子空）才不响应
+  openScreensaver();
+});
+}
+/* 右下角全屏按钮：单击就进，不用再赌双击。pointerdown 拦住是为了别冒泡到封面
+   的双击计时里，否则连点两下按钮会重复触发一次 openScreensaver。 */
+var zoomBtn=document.getElementById("homeDetailZoom");
+if(zoomBtn){
+zoomBtn.addEventListener("pointerdown",function(ev){ ev.stopPropagation(); });
+zoomBtn.addEventListener("click",function(ev){
+  ev.preventDefault(); ev.stopPropagation();
+  openScreensaver();
+});
+}
+function closeHome(){  resetPlayRing(); document.body.classList.remove("home-detail-open"); detail.hidden=true; window.scrollTo({top:0,behavior:"smooth"}); setTimeout(syncPlayersBySrc,0); }
+/* 定位动效：给目标套一圈蓝粉渐变描边，转一圈后淡出（与音乐页一致） */
+function ring(box){
+  if(!box) return;
+  var old=box.querySelector(".locate-ring"); if(old&&old.parentNode) old.parentNode.removeChild(old);
+  var sp=document.createElement("span"); sp.className="locate-ring"; box.appendChild(sp);
+  setTimeout(function(){ if(sp.parentNode) sp.parentNode.removeChild(sp); },1400);
+}
+function flash(el){ if(!el) return; document.querySelectorAll(".search-hit").forEach(function(n){n.classList.remove("search-hit");}); el.classList.add("search-hit"); ring(el); setTimeout(function(){el.classList.remove("search-hit");},2400); }
+function goCard(key){ resetPlayRing(); document.body.classList.remove("home-detail-open"); detail.hidden=true; var card=homeCards[key]; if(card&&card.el){ scrollBelowNav(card.el); flash(card.el); } }
+function goDetail(key){ openHome(key); setTimeout(function(){ var target=document.getElementById("homeDetailIntro"); if(target){ target.scrollIntoView({behavior:"smooth",block:"center"}); flash(target); } },350); }
+var searchInput=document.getElementById("homeSearchInput"), searchBox=document.getElementById("homeSearchResults");
+/* 高亮：汉字直接命中，或拼音命中（tianmao / tm），都把命中的那截包进 <mark> */
+function addMark(el,text,q){ var hit=window.PinyinMatch?PinyinMatch.find(text,q):null; if(!hit){ el.textContent=text; return; } el.appendChild(document.createTextNode(text.slice(0,hit.start))); var m=document.createElement("mark"); m.textContent=text.slice(hit.start,hit.end); el.appendChild(m); el.appendChild(document.createTextNode(text.slice(hit.end))); }
+var currentSearchRows=[], activeSearchIndex=-1, searchHistoryTimer=null;
+/* 收起搜索框：整个输入框淡出，内容一并清掉，下次点放大镜是空白的 */
+function closeSearch(){
+var nv=document.getElementById("navSearch");
+if(nv) nv.classList.remove("open");
+searchBox.hidden=true;
+searchBox.innerHTML="";
+searchInput.value="";
+currentSearchRows=[];
+activeSearchIndex=-1;
+searchInput.blur();
+}
+/* 空输入时展示最近 10 条：每条右侧可单独删除，右上角可一次清空 */
+function renderSearchHistory(){
+currentSearchRows=SearchHistory.render(searchBox,{
+input:searchInput,
+onPick:function(word){ renderSearch(word); },
+onChange:function(rows){ currentSearchRows=rows; activeSearchIndex=-1; }
+});
+activeSearchIndex=-1;
+}
+/* 键盘上下键在结果间移动，首尾相接；视觉等同鼠标悬停 */
+function setActiveSearch(i){
+var items=searchBox.querySelectorAll(".sr-item");
+if(!items.length){ activeSearchIndex=-1; return; }
+i=(i+items.length)%items.length;
+for(var k=0;k<items.length;k++) items[k].classList.toggle("active",k===i);
+activeSearchIndex=i;
+items[i].scrollIntoView({block:"nearest"});
+}
+function openRow(r){
+if(!r) return;
+/* 历史词回车：回填并直接搜 */
+if(r.isHistory){ searchInput.value=r.word; SearchHistory.save(r.word); renderSearch(r.word); return; }
+closeSearch();
+openSearchRow(r);
+}
+/* 三种结果各走各的路：卡片滚回原位、详情滚到介绍、计划翻开那天的月历 */
+function openSearchRow(r){
+if(!r) return;
+if(r.kind==="card"){ goCard(r.key); return; }
+if(r.kind==="plan"){
+  if(window.TodoCalendar&&TodoCalendar.jumpTo){
+    var card=TodoCalendar.jumpTo(r.key);
+    if(card) ring(card);        /* 描边绕这张计划卡转一圈后淡出 */
+  }
+  return;
+}
+goDetail(r.key);
+}
+/* 2026-11-16 → 11/16，计划类结果拿它当副标题 */
+function r2d(key){ var p=String(key).split("-"); return p.length===3?(parseInt(p[1],10)+"/"+parseInt(p[2],10)):key; }
+function renderSearch(q){
+if(!q){ renderSearchHistory(); return; }
+/* 匹配统一走 PinyinMatch：汉字按原文，纯字母再试全拼和首字母 */
+var rows=[];
+homeCards.forEach(function(c,key){
+var meta=c.singer+" · "+c.date;
+if(PinyinMatch.hit(c.title,q)) rows.push({key:key,kind:"card",field:"歌名",label:c.title,context:meta});
+if(PinyinMatch.hit(c.singer,q)) rows.push({key:key,kind:"card",field:"歌手",label:c.singer,context:"《"+c.title+"》 · "+c.date});
+if(c.date.indexOf(q)>=0) rows.push({key:key,kind:"card",field:"发行日期",label:c.date,context:"《"+c.title+"》 · "+c.singer});
+var ih=PinyinMatch.find(c.intro,q);
+if(ih){ var s=Math.max(0,ih.start-20), e=Math.min(c.intro.length,ih.end+20); rows.push({key:key,kind:"detail",field:"介绍",label:"提到“"+c.intro.slice(ih.start,ih.end)+"”",context:(s>0?"…":"")+c.intro.slice(s,e)+(e<c.intro.length?"…":"")}); }
+});
+/* 日历计划里的每一条也进搜索结果，分类叫「计划」，点了翻开那一天 */
+if(window.TodoCalendar&&TodoCalendar.searchPlans){
+TodoCalendar.searchPlans(q).forEach(function(p){
+  rows.push({kind:"plan",key:p.key,field:"计划",label:p.text,
+    context:r2d(p.key)+" · "+(p.done?"已完成":"未完成")});
+});
+}
+currentSearchRows=rows;
+activeSearchIndex=-1;
+/* 面板改显示搜索结果了，别再被历史更新覆盖 */
+SearchHistory.detach(searchBox);
+searchBox.innerHTML="";
+if(!rows.length){ var em=document.createElement("div"); em.className="sr-empty"; em.textContent="没有找到和“"+q+"”相关的内容"; searchBox.appendChild(em); }
+rows.slice(0,30).forEach(function(r,ix){
+var b=document.createElement("button"); b.type="button"; b.className="sr-item";
+var top=document.createElement("div"); top.className="sr-top";
+var k=document.createElement("b"); k.className="sr-kind"; k.textContent=r.kind==="card"?"卡片":(r.kind==="plan"?"计划":"详情");
+var al=document.createElement("b"); al.className="sr-album";
+/* 计划没有所属专辑，标题位置改放日期 */
+al.textContent=r.kind==="plan"?"《"+r2d(r.key)+"》":"《"+homeCards[r.key].title+"》";
+var f=document.createElement("span"); f.className="sr-field"; addMark(f,r.field+"："+r.label,q);
+top.appendChild(k); top.appendChild(al); top.appendChild(f);
+var ctx=document.createElement("div"); ctx.className="sr-context"; addMark(ctx,r.context,q);
+b.appendChild(top); b.appendChild(ctx);
+b.addEventListener("mouseenter",function(){ setActiveSearch(ix); });
+b.addEventListener("click",function(){ SearchHistory.save(q); searchBox.hidden=true; openSearchRow(r); });
+searchBox.appendChild(b);
+});
+searchBox.hidden=false;
+}
+searchInput.addEventListener("input",function(){
+var q=searchInput.value.trim();
+renderSearch(q);
+/* 停手 900ms 才记进历史，免得把打字过程中的半截词也存进去 */
+clearTimeout(searchHistoryTimer);
+if(q) searchHistoryTimer=setTimeout(function(){ SearchHistory.save(q); },900);
+});
+/* 空着聚焦也要渲染一次：这时面板显示的是历史 */
+searchInput.addEventListener("focus",function(){ renderSearch(searchInput.value.trim()); });
+var navSearch=document.getElementById("navSearch"), navToggle=document.getElementById("navSearchToggle");
+/* 放大镜：开着就收起来；再次点开一律是空的输入框 + 历史列表 */
+navToggle.addEventListener("click",function(ev){ ev.stopPropagation(); if(navSearch.classList.contains("open")){ closeSearch(); } else { navSearch.classList.add("open"); searchInput.value=""; searchInput.focus(); renderSearch(""); } });
+searchInput.addEventListener("keydown",function(ev){
+if(ev.key==="Escape"){ closeSearch(); return; }
+if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){
+ev.preventDefault();
+if(searchBox.hidden) renderSearch(searchInput.value.trim());
+var cnt=searchBox.querySelectorAll(".sr-item").length;
+if(!cnt) return;
+if(activeSearchIndex<0) setActiveSearch(ev.key==="ArrowDown"?0:cnt-1);
+else setActiveSearch(activeSearchIndex+(ev.key==="ArrowDown"?1:-1));
+return;
+}
+if(ev.key==="Enter"){
+ev.preventDefault();
+var q=searchInput.value.trim();
+/* 输入框空着时，回车等于「用历史里的第一条再搜一次」 */
+if(!q){ var h=currentSearchRows[activeSearchIndex]||currentSearchRows[0]; if(h&&h.isHistory) openRow(h); return; }
+SearchHistory.save(q);
+if(!currentSearchRows.length) renderSearch(q);
+openRow(currentSearchRows[activeSearchIndex]||currentSearchRows[0]);
+}
+});
+/* 点搜索框外面任何地方：整个搜索框收起并清空，不用先手动清内容 */
+document.addEventListener("click",function(ev){ if(!ev.target.closest(".nav-search")) closeSearch(); });
+homeCards.forEach(function(c,key){
+if(c.link){ c.link.addEventListener("click",function(ev){ ev.preventDefault(); openHome(key); }); }
+});
+document.getElementById("homeClose").addEventListener("click",closeHome);
+document.getElementById("homeDetailPlay").addEventListener("click",function(ev){ ev.preventDefault(); var key=parseInt(this.getAttribute("data-card"),10); if(!isNaN(key)) goCard(key); });
+document.addEventListener("keydown",function(ev){ if(ev.key==="Escape"&&!detail.hidden) closeHome(); });
+/* 日历计划：卡片 → 全屏月历 → 当天计划卡（js/todo-calendar.js） */
+if(window.TodoCalendar) TodoCalendar.mount(document.getElementById("todoCard"));
+
+})();
+</script>
+<script>
+(function(){ if(window.__todoHomeBound) return; window.__todoHomeBound=true;
+/* 手机端让日历卡紧跟在「宜自律」那张卡后面单独占一行（先记住原位，宽屏时放回去），桌面布局一点不动 */
+var card=document.getElementById("todoCard"), bar=document.querySelector(".bookmark2");
+if(card&&bar){
+  var home={parent:card.parentNode, next:card.nextElementSibling};
+  var mq=window.matchMedia("(max-width: 1080px)");
+  var place=function(){
+    if(mq.matches){
+      if(card.previousElementSibling!==bar) bar.insertAdjacentElement("afterend",card);
+    } else if(card.parentNode!==home.parent){
+      home.parent.insertBefore(card,home.next);
+    }
+  };
+  place();
+  if(mq.addEventListener) mq.addEventListener("change",place);
+  else if(mq.addListener) mq.addListener(place);
+}
+})();
+</script>
+
+
+  <script>
+(function(){ if(window.__clickExclusiveBound) return; window.__clickExclusiveBound=true;
+document.addEventListener("click",function(ev){ var btn=ev.target&&ev.target.closest?ev.target.closest(".meplayer-control-play"):null; if(!btn) return; setTimeout(function(){ if(window.syncPlayersBySrc) window.syncPlayersBySrc(); },80); },true);
+})();
+</script>
+</body>
 </html>
