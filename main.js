@@ -225,23 +225,6 @@ mePlayer11({
 
 
 
-mePlayer12({
-  theme: 'mini',
-  music: {
-    src: 'https://media.meimei.qzz.io/Albums/others/都怪我.m4a',
-    title: '都怪我',
-    author: '葛雨晴',
-    loop: true,
-    cover: '',
-    lrc:
-      ''
-  },
-  target: '.music12',
-  autoplay: false
-})
-
-
-
 mePlayer13({
   theme: 'mini',
   music: {
