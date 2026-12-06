@@ -1197,6 +1197,13 @@ to{opacity:0; transform:scale(1.26); filter:blur(3px);}
   opacity:1; font-weight:bold;
   font-size:18px;
 }
+/* 手机 / 小屏：15px/18px 在手机上太小，按 2 倍给（30px/36px），
+   同时把歌词块放宽到 92vw，减少 nowrap 带来的省略号截断 */
+@media (max-width:1080px){
+  .screensaver-lyric{width:94vw;}
+  .ss-lyric-row{font-size:30px;}
+  .ss-lyric-row.is-cur{font-size:36px;}
+}
 @media (prefers-reduced-motion:reduce){
   .ss-lyric-row{transition-duration:.01s;}
   .screensaver-lyric{transition-duration:.01s;}
