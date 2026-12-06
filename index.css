@@ -104,14 +104,16 @@ margin: 0px;
 
 /* 全屏壁纸页歌词用的手写体：跟专辑播放页的歌词是同一款（狮尾四季春加糖 ExtraLight）。
    歌词内容来自接口、字集不可预知，没法子集化，只能用全字库（woff2 4.9MB）。
-   好在 @font-face 只是声明，元素不显示时浏览器不会去下载——只有真正出歌词才拉一次，
-   之后走缓存。font-display:swap 保证没下完之前先用系统字体顶上，不会白屏等字。 */
+   4.9MB 现下要几秒，所以两处提前拉：index.html head 里的 <link rel=preload>，
+   以及打开详情卡片时 document.fonts.load 再预热一次；通常等全屏出词时已经进缓存。
+   font-display 用 block 而不是 swap：还没下完时歌词先不显示（最多 3 秒），
+   而不是先拿系统字体顶上再换——那样看起来就是「歌词字体过几秒才变」。 */
 @font-face {
     font-family: 'SweiLyric';
           src: url('./font/SweiSpringSugarCJKtc-ExtraLight-full.woff2') format('woff2');
           font-weight: normal;
           font-style: normal;
-          font-display: swap;
+          font-display: block;
 }
 
 .test-font1{

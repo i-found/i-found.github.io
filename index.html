@@ -3,6 +3,10 @@
   <head>
   <link rel="preconnect" href="https://media.meimei.qzz.io" crossorigin>
   <link rel="dns-prefetch" href="https://media.meimei.qzz.io">
+  <!-- 歌词手写体（狮尾四季春加糖 ExtraLight，全字库 4.9MB）：
+       不预载的话要等第一次出歌词才去下，前几秒只能先用系统字体顶上，看起来就是「字体过一会儿才变」。
+       页面一打开就预取；字体请求本身优先级低，不会抢首屏图片，等用户点开详情/全屏时字已经下完了。 -->
+  <link rel="preload" href="./font/SweiSpringSugarCJKtc-ExtraLight-full.woff2" as="font" type="font/woff2" crossorigin="anonymous">
     <meta charset="utf-8">
     <title>i-found | 幻想尽头</title>
     <!-- 音乐点击播放插件，要提上来，不知道为什么会影响到bookmark1的时间展示 -->
@@ -137,7 +141,7 @@
     <script type="text/javascript" src="js/SmoothScroll.js?v=dc3721b7"></script>
     <link rel="stylesheet" href="./dist/meplayer.css?v=94312007">
     <link rel="stylesheet" href="main.css?v=4f4913e9">
-    <link rel="stylesheet" href="index.css?v=90f8a496">
+    <link rel="stylesheet" href="index.css?v=ea7c5f85">
     <link rel="stylesheet" href="css/todo.css?v=4880652f">
     <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=c084b703" />
     <link rel="icon" href="./img/ico.png?v=c6aeb3b5" type="image/x-icon">
@@ -190,7 +194,7 @@
       </a>
 
       <!-- 站点版本号：每次推送 +1，刷新后看这里就能确定是不是最新版本 -->
-      <span class="site-version" id="siteVersion">V1.11.79</span>
+      <span class="site-version" id="siteVersion">V1.11.80</span>
 
       <ul>
         <li><a class="buttom first" href="https://i-found.github.io/">首页</a></li>
@@ -1122,6 +1126,9 @@ setTimeout(syncPlayersBySrc,0);
    不预热的话第一次点全屏要现下这张图，那段时间是黑底，
    正是「第一次进全屏黑一下」的来源；视频仍然只在全屏才请求。 */
 setTimeout(function(){ preloadSsPoster(hwCur); },600);
+/* 歌词手写体（狮尾四季春加糖，4.9MB 全字库）同样在开详情时预热：
+   等全屏出词才去下，前几秒只能拿系统字体顶着，看起来就是「歌词字体过几秒才变」 */
+if(document.fonts&&document.fonts.load){ try{ document.fonts.load("18px SweiLyric"); }catch(e){} }
 }
 function preloadSsPoster(wp){
 if(!wp||!wp.poster) return;
