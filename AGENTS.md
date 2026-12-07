@@ -1,7 +1,8 @@
 # 项目约定（任何改动前先读这里）
 
-本仓库是 `meimei.qzz.io` 的静态站点，影片播放页是 `video.html`，视频源经 Cloudflare Worker
-（`D:\_hls\hls-proxy.new.js`）转发到三台 instabox 沙箱。
+本仓库是 `meimei.qzz.io` 的静态站点，影片播放页是 `video.html`，视频源全部存放在 Cloudflare R2，
+经 Worker（`D:\_hls\hls-proxy.new.js`）的 `/n1/` 前缀读取；账号 A 桶里没有的，由 Worker 中继到
+账号 B 的 `hls-r2b` 再读账号 B 的桶。**nodaroo 已弃用，instabox / Replicas 仅作历史备份。**
 
 ---
 
@@ -13,7 +14,7 @@
 
 ---
 
-## 三条不可违反的前提
+## 四条不可违反的前提
 
 1. **先取证，再动手**
    拿到任何片源，第一件事是 `ffprobe` 查编码，不是切片：
@@ -32,10 +33,13 @@
    HEVC 只要客户端支持，一律 `-c copy` 封成 fMP4，画质 100% 保留，耗时几十秒。
    转码只在浏览器确实解不了时才做，且必须 `-copyts`、`crf ≤ 21`。
 
-3. **发布前必须直连源站核对**
-   Cloudflare 会缓存一年，线上返回 200 不代表服务器上有文件。
-   上传后必须用机器域名（`https://8081-xxx.instabox.tech/hls/...`）确认文件真实存在，
-   再验证总时长误差 < 1%、抽两处解码无报错，最后才改前端。
+3. **发布前必须确认对象真的进了桶**
+   Cloudflare 会缓存一年，线上返回 200 不代表桶里有文件。
+   上传后必须按 key 确认 R2 里的对象存在且字节数一致（比较 `size`），
+   再用 Worker 域名验证 m3u8 / 首段 / 末段 / `Range` 206 四项，最后才改前端。
+4. **R2 免费额度是 10 GB / 账号，账号 A 必须 < 9.9 GB**
+   账号 A 现约 9.8934 GB，余量只剩约 6 MB。新片放不下就进账号 B，不要硬塞。
+   上传并发只能是 3，超过会触发 `429 / 10429`。
 
 ---
 
@@ -45,11 +49,14 @@
 |---|---|
 | `video.html` | 播放页，片源地址在 `MOVIES` 数组里 |
 | `docs/HLS-WORKFLOW.md` | **HLS 处理完整流程（必读）** |
-| `D:\_hls\hls-proxy.new.js` | Cloudflare Worker，路由与缓存策略 |
+| `D:\_hls\hls-proxy.new.js` | Cloudflare Worker（账号 A），`/n1/` → 账号 A 桶 → 中继账号 B |
+| `D:\_hls\hls-r2b.js` | 账号 B 的中继 Worker，只读账号 B 的桶 `vid` |
 | `D:\_hls\deploy2.py` | Worker 部署脚本 |
+| `D:\_hls\migrate_r2.py` | 上传到账号 A 桶（断点续传，并发 3） |
+| `D:\_hls\migrate_r2_b.py` | 上传到账号 B 桶（同上） |
 | `D:\_hls\remux.py` | HEVC → fMP4 无损重封装 |
 | `D:\_hls\make_m3u8.py` | 按真实段时长重建索引 |
-| `D:\_hls\up2.ps1` | 分片并发上传（支持 `/_up/` 写入） |
+| `D:\_hls\up2.ps1` | 分片并发上传到 instabox（历史备用） |
 
 ---
 
@@ -59,9 +66,11 @@
 [ ] ffprobe 确认编码，选对路线
 [ ] 本地验证：init.mp4 存在、codec_tag=hvc1、段数正确
 [ ] 本地验证：总时长误差 < 1%，0 秒与中段各解码 20 秒无报错
-[ ] 上传：先分片，最后 index.m3u8
-[ ] 源站验证：直连机器域名，m3u8 / init / 首段 / 末段 全部 200
-[ ] 线上验证：Worker 域名同四项
+[ ] 选桶：新片字节数 + 9.8934 GB ≤ 9.9 GB 才放账号 A，否则放账号 B
+[ ] 上传：先分片，最后 index.m3u8（并发 3，断点续传脚本）
+[ ] 对象核对：R2 里 key 存在，size 与本地逐个一致
+[ ] 线上验证：Worker 域名下 m3u8 / 首段 / 末段 全部 200，Range 返回 206
+[ ] 放账号 B 的片额外确认：A 桶未命中但中继返回 200
 [ ] 改前端 src（内容变了就升 ?v=N）
 [ ] 提示用户 Ctrl+F5
 ```

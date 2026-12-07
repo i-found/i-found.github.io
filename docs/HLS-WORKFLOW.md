@@ -394,32 +394,40 @@ ffmpeg -v error -ss 3000 -t 20 -i index.m3u8 -f null -   # 空输出=正常
 
 上传用 `/_up/` 前缀（nginx 反代到 9001 的内部 PUT 服务）。
 
-### 10.1 nodaroo 存储（2026-12 起，新片优先走这里）
+### 10.1 Cloudflare R2 存储（2026-12 起，唯一主存储）
 
-50G、无流量限制的 Pterodactyl Nginx 容器，没有 instabox 的 `maxRunMinutes` 冷却，长期播放更稳。新片默认放这里，instabox 只做备用。
+nodaroo 的免费空间已收回，**完全弃用，不要再把任何地址指向它**。instabox / Replicas 只作历史备份。
 
-| 项 | 值 |
-|---|---|
-| SFTP | `nl1.nodaroo.fun:2022` |
-| 用户名 | `free_1501589006574686310.c256893f`（后缀 = 服务器短 ID，**重建服务器后会变**） |
-| 私钥 | `D:\_hls\.ssh\nodaroo_ed25519`（公钥挂在面板账号级，跨服务器通用，删服务器不失效） |
-| 网站根 | `/webroot` |
-| 片源目录 | `/webroot/hls/<slug>/` |
-| 字幕 | `/webroot/<字幕名>.vtt` |
-| 公网地址 | `http://nl1.nodaroo.fun:25770`（明文 HTTP，由 Worker 出 HTTPS） |
-| Worker 前缀 | `/n1/` → `http://nl1.nodaroo.fun:25770`（已配好，**加新片不用改路由**） |
+R2 免费额度 **10 GB / 账号**，全部片源一个账号装不下，所以分两个账号各一个桶，都叫 `vid`：
 
-上传（3 路并行，脚本 `D:\_hls\upload_nl1.ps1`）：
+| 账 | 邮箱 | Account ID | 桶 | 装什么 | 用量 |
+|---|---|---|---|---|---|
+| A | `1395096992@qq.com` | `a2c38856edf981ef8f6ab93f287c6e94` | `vid` | 神话 / 你的婚礼 / 情书 / 星愿 / 四月物语 + 5 个字幕 | 3260 对象，9.8934 GB |
+| B | `citypoooop@gmail.com` | `8212211a2ffc6fd71a5f32be14953ff4` | `vid` | 人间交差点 / 我们不要相爱了 / 深圳现场 | 1028 对象，3.8938 GB |
 
-```powershell
-# 1) 先建目录（sftp 不自动建）
-@('mkdir /webroot/hls','mkdir /webroot/hls/<slug>','exit') |
-  Set-Content D:\_hls\.ssh\mk.txt -Encoding ASCII
-sftp -i D:\_hls\.ssh\nodaroo_ed25519 -P 2022 -b D:\_hls\.ssh\mk.txt 用户名@nl1.nodaroo.fun
+账号 A 兼有 zone `roci.qzz.io` 与 Worker `hls-proxy`；账号 B 没有 zone，只有一个纯读取 Worker。
+**账号 A 必须守住 9.9 GB 以内**（现 9.8934 GB，余量约 6 MB，加片前先算字节）。
 
-# 2) 3 路并行
-0..2 | % { Start-Process powershell -ArgumentList '-NoProfile','-File','D:\_hls\upload_nl1.ps1','-Shard',"$_",'-Total','3' -WindowStyle Hidden }
+读取链路（全在 Cloudflare 内部，浏览器只碰 `video.roci.qzz.io`）：
+
 ```
+video.roci.qzz.io/n1/<key>
+  └─ Worker hls-proxy（账号 A）`/n1/` 路由
+       ├─ ① 账号 A 桶 vid 命中  → 直接返回
+       ├─ ② 未命中 → 转 https://hls-r2b.rocivid.workers.dev（账号 B 的 Worker hls-r2b）
+       │             └─ 账号 B 桶 vid 命中 → 返回
+       └─ ③ 两边都没有 → 404
+```
+
+`/n1/` 之后的整段就是 R2 对象 key，**key 里保留 `hls/` 前缀**：
+
+| 前端引用 | R2 对象 key |
+|---|---|
+| `https://video.roci.qzz.io/n1/hls/<slug>/index.m3u8?v=1` | `hls/<slug>/index.m3u8` |
+| `https://video.roci.qzz.io/n1/hls/<slug>/seg_0000.ts` | `hls/<slug>/seg_0000.ts` |
+| `https://video.roci.qzz.io/n1/The.Myth.2005.vtt` | `The.Myth.2005.vtt` |
+
+`?v=N` **不进对象 key**：R2 里每个文件名只存一份，版本号纯粹是绕开 CF 缓存的手段。
 
 前端两行：
 
@@ -428,25 +436,82 @@ src: 'https://video.roci.qzz.io/n1/hls/<slug>/index.m3u8?v=1',
 subFallback: 'https://video.roci.qzz.io/n1/<字幕名>.vtt',
 ```
 
-校验（经 Worker）：
+#### 上传（`D:\_hls\migrate_r2.py` / `migrate_r2_b.py`）
 
-```bash
-curl -H 'Referer: https://meimei.qzz.io/video' -o /dev/null -w '%{http_code}\n' \
-  https://video.roci.qzz.io/n1/hls/<slug>/index.m3u8     # 期望 200
+直接打 R2 REST 对象接口，用 wrangler 的 OAuth token 认证，**不需要 S3 key，也不需要 R2 API token**：
+
+```
+PUT https://api.cloudflare.com/client/v4/accounts/<account_id>/r2/buckets/vid/objects/<key>
+Authorization: Bearer <wrangler oauth token>
 ```
 
-注意事项：
+- 断点续传：已完成清单在 `D:\_hls\.r2_done.txt`（A）/ `.r2b_done.txt`（B），重跑自动跳过
+- 并发**只能是 3**：12 路会稳定打出 `429 / code 10429 Rate limited`，一次能卡 45 分钟
+- 遇 `401 / code 10000` 是 OAuth token 过期（约 1 小时），脚本会自动 `wrangler whoami` 刷新后重试
+- 顺序仍是**先分片，最后 `index.m3u8`**
 
-- 容器 `Offline` 时 nginx 不服务，需在面板点 **Start**；开机状态下可长期运行（除非故障）
-- 50G 约可放 35 部 1080p（每部 1.3–1.5G）
-- **Worker 实测能直连 `:25770`**，不要因"非标端口"误判去绕 Cloudflare Tunnel
-- 上传播放路径与 instabox 的唯一区别就是前缀 `/n1/` + 目标目录 `/webroot/hls/`，切片参数、编码判定、校验规则完全不变
+#### 账号 B 的中继 Worker
 
-### 10.2 上传稳定性（2026-12-03 实测）
+源文件 `D:\_hls\hls-r2b.js`，只做一件事：把请求路径整段当 key 读本账号的 `vid` 桶。
+
+- workers.dev 子域 `rocivid` → `https://hls-r2b.rocivid.workers.dev`
+- 绑定 `R2VID` → `vid`
+- 不挂路由（`previews_enabled: false`），只被账号 A 的 Worker 内部调用
+
+#### CORS
+
+两层的 CORS 各有分工，都要对：
+
+1. **桶的 CORS**（Worker → R2 这一跳）
+
+   ```text
+   Allowed origins  *
+   Allowed methods  GET, HEAD
+   Expose headers   Content-Length, Content-Range, Accept-Ranges, ETag
+   ```
+
+2. **Worker 自己回的 CORS**（浏览器看到的就是这份，`hls-proxy.new.js` 的 `cors()`）
+
+   ```text
+   Allow-Origin    *
+   Allow-Headers   Range, Content-Type
+   Allow-Methods   GET, HEAD, OPTIONS
+   Expose-Headers  Content-Length, Content-Range, Accept-Ranges
+   ```
+
+   缺 `Expose-Headers` 时 `hls.js` 读不到 `Content-Range`，拖动会失败。
+
+#### 校验
+
+```bash
+# 清单 / 首段 / 末段
+curl -sI https://video.roci.qzz.io/n1/hls/<slug>/index.m3u8 | head -1
+curl -sI https://video.roci.qzz.io/n1/hls/<slug>/seg_0000.ts | head -1
+
+# Range 必须真的支持（拖动进度条依赖它）
+curl -s -o /dev/null -w '%{http_code} %{size_download}\n' \
+  -H 'Range: bytes=0-1023' https://video.roci.qzz.io/n1/hls/<slug>/seg_0000.ts   # 期望 206 1024
+```
+
+放在账号 B 的片（人间交差点 / 我们不要相爱了 / 深圳现场）必须单独确认**中继走通了**——
+A 桶里没有、却能返回 200，才算链路正确。
+
+#### 注意事项
+
+- 缓存墓碑：分片 `max-age=31536000, immutable`，m3u8 `max-age=86400, immutable`；
+  换内容必须升 `?v=N`，光覆盖 R2 里的同名文件对已缓存客户端无效
+- 探测/占位文件**至少要有 1 字节**：空对象会让 `new URL(target)` 抛错，历史上导致 Worker 直接 500
+- 加片前先算：`新片字节数 + 9.8934 GB ≤ 9.9 GB`，超了就该走账号 B，而不是硬塞进 A
+
+### 10.2 上传稳定性（SFTP 时代记录，2026-12-03 实测）
+
+> 现在片源主存储是 R2，走 HTTP PUT 而不是 SFTP，这套坑基本用不上了。
+> R2 上传只有两个真实的坑：**并发超 3 会 429**、**OAuth token 约 1 小时过期会 401**，处理方式见 10.1。
+> 下面保留给 instabox / Replicas 补传时参考。
 
 | 现象 | 原因 | 做法 |
 |---|---|---|
-| 多路并发 SFTP 在 1 分钟内全部 `Connection reset by peer` | nodaroo 的 Wings 拒绝并发 SFTP 连接 | **同时只开 1 个连接**，多部影片**串行**传 |
+| 多路并发 SFTP 在 1 分钟内全部 `Connection reset by peer` | 当时的 nodaroo 容器（Wings）拒绝并发 SFTP 连接 | **同时只开 1 个连接**，多部影片**串行**传 |
 | 单路跑到 30–40 分钟报 `Broken pipe` | 长连接老化（NAT / 服务器超时） | 用**自动重试**：每轮先 `ls` 远端，只补缺失分片 |
 | 上传日志显示 `files=0` 却"成功" | 上传脚本启动时切片还没跑完，扫到空目录 | **切片完成后再启动上传** |
 | 新一轮上传写不进日志、进程秒退 | 上一轮 sftp 仍持有旧日志句柄 | 日志名带随机后缀 |
@@ -466,17 +531,31 @@ curl -H 'Referer: https://meimei.qzz.io/video' -o /dev/null -w '%{http_code}\n' 
 
 ```js
 var ORIGINS = [
-  { prefix: "/r4/hls/love-letter-fmp4/", base: "https://8081-agrcu.../hls/love-letter-fmp4" },
-  { prefix: "/r4/hls/love-letter-h264/", base: "https://8081-agrcu.../hls/love-letter-h264" },
-  { prefix: "/r4/hls/the-myth/",          base: "https://8081-agrcu.../hls/the-myth" },
-  { prefix: "/n1/",                       base: "http://nl1.nodaroo.fun:25770" },   // nodaroo 存储（新片优先）
-  { prefix: "/r5/",                       base: "https://8081-agraf.../hls" },
-  { prefix: "/r4/",                       base: "https://8081-agraf..." },
-  ...
+  { prefix: "/r5/",  base: "https://8081-agrafhctdcmjwfm62plmrq5vbi.instabox.tech" },
+  { prefix: "/r4/",  base: "https://8081-agrafhctdcmjwfm62plmrq5vbi.instabox.tech" },
+  { prefix: "/rx5/", base: "https://8080-d29a39737ebd.replicas.dev", wake: true, replicaId: REPLICA_ID_3, keyName: "REPLICAS_API_KEY_3" },
+  { prefix: "/rx4/", base: "https://8080-23ed8ef04da3.replicas.dev", wake: true, replicaId: REPLICA_ID_2, keyName: "REPLICAS_API_KEY_2" },
+  { prefix: "/r3/",  base: "https://8080-d3a11f00602a.replicas.dev", wake: true, replicaId: REPLICA_ID,   keyName: "REPLICAS_API_KEY" },
+  { prefix: "/c2/",  base: "https://8081-agrafhctdcmjwfm62plmrq5vbi.instabox.tech" },
+  { prefix: "/i1/",  base: "https://8081-agrci27iqysoscycjk2kroljjm.instabox.tech" },
+  { prefix: "/i3/",  base: "https://8081-agrcu3h45k3tpijtajll4ysnda.instabox.tech" },
+  { prefix: "/n1/",  bucket: "R2VID", fallback: "https://hls-r2b.rocivid.workers.dev" },
+  { prefix: "/",     base: "https://8081-agrafhctdcmjwfm62plmrq5vbi.instabox.tech" }
 ];
 ```
 
-**匹配是从上到下第一个命中**，所以专用前缀必须排在通用前缀（`/r4/`）之前。
+字段含义：
+
+| 字段 | 作用 |
+|---|---|
+| `base` | 上游 HTTP 根地址，拼成 `base + path` |
+| `bucket` | 改从 R2 绑定名读（`R2VID` → 绑定指向桶 `vid`），优先级高于 `base` |
+| `fallback` | 本桶未命中时转给另一个 Worker（跨账号中继） |
+| `wake: true` | Replicas 会睡眠，请求前先按 `replicaId` + `keyName` 调 API 唤醒 |
+
+**匹配是从上到下第一个命中**，所以专用前缀必须排在通用前缀（`/`、`/r4/`）之前。
+
+**R2 上线后加新片不用改路由表**：所有片都在 `/n1/` 下，key 就是路径，塞进对应账号的桶即可生效。
 
 部署：`python D:\_hls\deploy2.py`
 

@@ -3,6 +3,10 @@
 > 写给下一个会话的自己（或新 agent）。
 > 目的：三句话看懂"上次发生了什么、现在处于什么状态、下次从哪接着干"。
 > 改任何 HLS 相关东西之前，仍然必须先读 `docs/HLS-WORKFLOW.md`。
+>
+> **存储已变更**：2026-12 起全部片源迁到 Cloudflare R2（nodaroo 已弃用）。
+> 第 1–4 节是事故当时的历史复盘，里面的 `/webroot/...`、sftp 只是当时的路径；
+> **当前真实状态以第 5 节和 `HLS-WORKFLOW.md` 10.1 为准。**
 
 ---
 
@@ -58,9 +62,11 @@
 ## 5. 当前线上状态
 
 ### 服务器
-- 存储：nodaroo Pterodactyl 容器，`/webroot/hls/best-friend-1987/`
-- 950 个 `seg_XXXX.ts` + `init` 无（ts 封装）+ `index.m3u8`
-- 目录内容已全部校验，无截断
+- 存储：**Cloudflare R2**，账号 B（`citypoooop@gmail.com` / `8212211a2ffc6fd71a5f32be14953ff4`）的桶 `vid`
+- 对象 key：`hls/best-friend-1987/seg_XXXX.ts` + `hls/best-friend-1987/index.m3u8`（ts 封装，无 `init`）
+- 全量核对：951 个文件全部存在，总时长 5778.5 s，m3u8 有 `#EXT-X-ENDLIST`
+- 抽检 `seg_0000.ts` / `seg_0450.ts` / `seg_0949.ts` 用 `ffmpeg -v error` 解码：0 报错
+- 走账号 A 的 Worker `/n1/` → 本桶未命中 → 中继到 `hls-r2b.rocivid.workers.dev` 取，已实测 200
 
 ### 前端
 `video.html:482-490`
@@ -72,7 +78,7 @@
   en: 'Best Friend',
   year: '1987',
   desc: '两个女孩合租，闯进来一个赖着不走的摄影师。',
-  src: 'https://video.roci.qzz.io/n1/hls/best-friend-1987/index.m3u8?v=2',
+  src: 'https://video.roci.qzz.io/n1/hls/best-friend-1987/index.m3u8?v=3',
   sub: '',
   poster: './img/best-friend-1987.jpg?v=2'
 }
@@ -80,18 +86,19 @@
 
 ### 当前影片清单（video.html `MOVIES` 数组，8 部）
 
-| id | 片名 | 路径前缀 | src 版本 |
-|---|---|---|---|
-| `fly-me-to-polaris-1999` | 星愿 | `/n1/hls/fly-me-to-polaris/` | v=1 |
-| `my-love-2021` | 你的婚礼 | `/n1/hls/my-love/` | v=1 |
-| `love-letter-1995` | 情书 | `/n1/hls/love-letter/` | v=1 |
-| `the-myth-2005` | 神话 | `/n1/hls/the-myth/` | v=1 |
-| `april-story-1998` | 四月物语 | `/n1/hls/april-story/` | v=1 |
-| `bigbang-let-not-fall` | 我们不要相爱了 | `/n1/hls/bigbang-let-not-fall/` | v=1 |
-| `let-not-fall-live` | 我们不要相爱了 · 深圳现场 | `/n1/hls/let-not-fall-live/` | v=1 |
-| `best-friend-1987` | 人间交差点 | `/n1/hls/best-friend-1987/` | **v=2** |
+| id | 片名 | R2 桶 | 对象前缀 | src 版本 |
+|---|---|---|---|---|
+| `fly-me-to-polaris-1999` | 星愿 | A | `hls/fly-me-to-polaris/` | v=1 |
+| `my-love-2021` | 你的婚礼 | A | `hls/my-love/` | v=1 |
+| `love-letter-1995` | 情书 | A | `hls/love-letter/` | v=1 |
+| `the-myth-2005` | 神话 | A | `hls/the-myth/` | v=1 |
+| `april-story-1998` | 四月物语 | A | `hls/april-story/` | v=1 |
+| `bigbang-let-not-fall` | 我们不要相爱了 | B | `hls/bigbang-let-not-fall/` | v=1 |
+| `let-not-fall-live` | 我们不要相爱了 · 深圳现场 | B | `hls/let-not-fall-live/` | v=1 |
+| `best-friend-1987` | 人间交差点 | B | `hls/best-friend-1987/` | **v=3** |
 
-全部走 nodaroo（`/n1/` 前缀，Worker 已配好，加新片不用改路由）。
+全部走 `/n1/` 前缀，加新片不用改 Worker 路由表，塞进对应账号的桶即可。
+账号 A 余量只剩约 6 MB，再放片必须进账号 B。
 
 ---
 
@@ -109,15 +116,16 @@
    差异 0 秒 → 100% 不是转码/切片问题，直接跳到第 3 步
 
 3. 全量比对远端与本地分片大小（本次抓到问题的关键）
-   sftp ls -l /webroot/hls/<slug>/  →  解析出 文件名:大小
+   当时：sftp ls -l /webroot/hls/<slug>/  →  解析出 文件名:大小
+   现在：R2 桶里列对象取 size（migrate 脚本的续传记录里也有 size）
    与本地 Get-ChildItem 逐个比
    任何一段远端大小 < 本地 → 上传截断，重传即可
    特征：远端大小是 4096 / 16384 / 491520 这类整数字节
 
 4. 重传后必须绕过 CF 缓存
-   .ts 是 immutable 一年，改内容光换源文件无效
+   .ts 是 immutable 一年，改内容光覆盖源文件无效
    → m3u8 里把该段改成 seg_00XX.ts?v=N
-   → m3u8 本身是 max-age=300，保险起见整份比 v 也升一级
+   → m3u8 本身 Worker 缓存一天，保险起见整份的 v 也升一级
 
 5. 用 Playwright 跨段验证，不要只看 m3u8 200
    代码：D:\_hls\pw_cross28.py 可作模板（改 URL 与时间窗即可）
@@ -164,9 +172,10 @@
 | 仓库 | `D:\Software\others\i-found.github.io`（GitHub Pages，分支 `main`） |
 | 播放页 | `video.html`，片源在 `MOVIES` 数组 |
 | 片源源文件目录 | `D:\_hls\hls\<slug>\`（本地切片产物） |
-| nodaroo SFTP | `nl1.nodaroo.fun:2022`，用户 `free_1501589006574686310.c256893f`，私钥 `D:\_hls\.ssh\nodaroo_ed25519` |
-| nodaroo 网站根 | `/webroot`，视频在 `/webroot/hls/<slug>/` |
-| Worker 域 | `https://video.roci.qzz.io`，`/n1/` → `http://nl1.nodaroo.fun:25770` |
+| R2 账号 A | `1395096992@qq.com` / `a2c38856edf981ef8f6ab93f287c6e94`，桶 `vid`（有 zone 与 Worker `hls-proxy`） |
+| R2 账号 B | `citypoooop@gmail.com` / `8212211a2ffc6fd71a5f32be14953ff4`，桶 `vid`（只有 Worker `hls-r2b`） |
+| R2 上传脚本 | `D:\_hls\migrate_r2.py`（A）/ `D:\_hls\migrate_r2_b.py`（B），续传记录 `.r2_done.txt` / `.r2b_done.txt` |
+| Worker 域 | `https://video.roci.qzz.io`，`/n1/` → 账号 A 桶 `vid` → 中继 `https://hls-r2b.rocivid.workers.dev`（账号 B 桶 `vid`）→ 404 |
 | 页面域 | `https://meimei.qzz.io/video.html` |
 | 本次片源 | `D:\迅雷下载\Best Friend~人间交差点~(1987)(中字)(AKN字幕组).mp4` |
 | 编码 | H.264 + AAC 48 kHz 立体声，直接切 ts，无转码 |
@@ -185,6 +194,6 @@
 
 ## 10. 遗留事项
 
-- [ ] （可选）把"上传后全量比对分片大小"写进 `docs/HLS-WORKFLOW.md` 第 10 节
+- [x] ~~把"上传后全量比对分片大小"写进 `docs/HLS-WORKFLOW.md` 第 10 节~~ —— 已补为发布清单第 ⑥.5 步
 - [ ] CF 上 `seg_0028.ts` 的旧坏副本仍在一年的缓存里，但 m3u8 已不引用它，无人会命中，到期自动失效；**无需处理**
 - [ ] `bf-test` 的边缘缓存同理，页面无引用，**无需处理**
