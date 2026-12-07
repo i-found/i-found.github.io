@@ -730,6 +730,70 @@ if (IS_LIST) {
     // Safari / iOS 原生支持 HLS；mp4 直链走这里
     video.src = MOVIE_SRC;
   }
+
+  /* 拖动预取：hls.js 要等自己处理完 seeking 才发请求，这里提前 150ms 抢跑，
+     把目标段和它后一段直接灌进浏览器缓存（响应头是 immutable，命中即秒开）。
+     新一次拖动会 abort 上一次预取，避免白下大段。 */
+  if (/\.m3u8(\?|$)/i.test(MOVIE_SRC) && window.fetch) {
+    const segBase = new URL(MOVIE_SRC, location.href);
+    let segUrls = null, segStart = null, idxLoading = null;
+    let abortCtl = null, seekTimer = 0;
+
+    const loadIndex = () => {
+      if (idxLoading) return idxLoading;
+      idxLoading = fetch(segBase.href, { mode: 'cors' })
+        .then((r) => (r.ok ? r.text() : Promise.reject(new Error('index ' + r.status))))
+        .then((txt) => {
+          const names = [], durs = [];
+          let cur = null, initUrl = null;
+          txt.split(/\r?\n/).forEach((raw) => {
+            const line = raw.trim();
+            if (!line) return;
+            if (line.indexOf('#EXTINF:') === 0) { cur = parseFloat(line.slice(8)); return; }
+            if (line.indexOf('#EXT-X-MAP:') === 0) {
+              const m = /URI="([^"]+)"/.exec(line);
+              if (m) initUrl = new URL(m[1], segBase).href;
+              return;
+            }
+            if (line.charAt(0) === '#') return;
+            if (cur != null) { names.push(line); durs.push(cur); cur = null; }
+          });
+          if (!names.length) return;
+          segUrls = names.map((n) => new URL(n, segBase).href);
+          segStart = [];
+          let acc = 0;
+          durs.forEach((d) => { segStart.push(acc); acc += d; });
+          if (initUrl) fetch(initUrl, { mode: 'cors' }).catch(() => {});
+        })
+        .catch(() => { idxLoading = null; });
+      return idxLoading;
+    };
+    loadIndex();
+
+    const warm = (url) => {
+      if (!url || !abortCtl) return;
+      fetch(url, { mode: 'cors', signal: abortCtl.signal }).catch(() => {});
+    };
+
+    video.addEventListener('seeking', () => {
+      clearTimeout(seekTimer);
+      seekTimer = setTimeout(() => {
+        if (document.hidden) return;
+        if (!segUrls) { loadIndex(); return; }
+        const t = video.currentTime;
+        if (!isFinite(t)) return;
+        let lo = 0, hi = segStart.length - 1, idx = 0;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (segStart[mid] <= t) { idx = mid; lo = mid + 1; } else { hi = mid - 1; }
+        }
+        if (abortCtl) abortCtl.abort();
+        abortCtl = new AbortController();
+        warm(segUrls[idx]);
+        warm(segUrls[idx + 1]);
+      }, 150);
+    });
+  }
   if (SUBTITLE) {
     const cueLayer = document.getElementById('cueLayer');
     const subBtn   = document.getElementById('sub');
