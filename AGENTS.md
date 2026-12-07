@@ -50,13 +50,17 @@
 | `video.html` | 播放页，片源地址在 `MOVIES` 数组里 |
 | `docs/HLS-WORKFLOW.md` | **HLS 处理完整流程（必读）** |
 | `D:\_hls\hls-proxy.new.js` | Cloudflare Worker（账号 A），`/n1/` → 账号 A 桶 → 中继账号 B |
-| `D:\_hls\hls-r2b.js` | 账号 B 的中继 Worker，只读账号 B 的桶 `vid` |
+| `D:\_hls\hls-r2b.js` | 账号 B 的中继 Worker，只读账号 B 的桶 `vid`（绑定名 `BUCKET`） |
+| `worker/`（本仓库） | 上面两个 Worker 源码的 git 镜像，**逐字节一致**，仅作版本留档 |
 | `D:\_hls\deploy2.py` | Worker 部署脚本 |
 | `D:\_hls\migrate_r2.py` | 上传到账号 A 桶（断点续传，并发 3） |
 | `D:\_hls\migrate_r2_b.py` | 上传到账号 B 桶（同上） |
 | `D:\_hls\remux.py` | HEVC → fMP4 无损重封装 |
 | `D:\_hls\make_m3u8.py` | 按真实段时长重建索引 |
 | `D:\_hls\up2.ps1` | 分片并发上传到 instabox（历史备用） |
+
+Worker 改动的正确姿势：先改 `D:\_hls\` 里的文件 → 部署 → 验证 → 再原样复制到 `worker/` 提交。
+`worker/` 只是镜像，**不要在这里直接改**，否则会和线上实际部署的代码脱节。
 
 ---
 

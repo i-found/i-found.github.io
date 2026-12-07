@@ -452,10 +452,10 @@ Authorization: Bearer <wrangler oauth token>
 
 #### 账号 B 的中继 Worker
 
-源文件 `D:\_hls\hls-r2b.js`，只做一件事：把请求路径整段当 key 读本账号的 `vid` 桶。
+源文件 `D:\_hls\hls-r2b.js`（仓库镜像 `worker/hls-r2b.js`），只做一件事：把请求路径整段当 key 读本账号的 `vid` 桶。
 
 - workers.dev 子域 `rocivid` → `https://hls-r2b.rocivid.workers.dev`
-- 绑定 `R2VID` → `vid`
+- 绑定名是 `BUCKET` → 桶 `vid`（**注意与账号 A 的 `R2VID` 不同**，改代码时别看错）
 - 不挂路由（`previews_enabled: false`），只被账号 A 的 Worker 内部调用
 
 #### CORS
@@ -527,7 +527,7 @@ A 桶里没有、却能返回 200，才算链路正确。
 
 ## 11. Worker 路由表（新增片源要改这里）
 
-文件：`D:\_hls\hls-proxy.new.js`
+文件：`D:\_hls\hls-proxy.new.js`（部署源）／`worker/hls-proxy.new.js`（仓库镜像，逐字节一致）
 
 ```js
 var ORIGINS = [
