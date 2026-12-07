@@ -484,17 +484,37 @@ Authorization: Bearer <wrangler oauth token>
 #### 校验
 
 ```bash
-# 清单 / 首段 / 末段
-curl -sI https://video.roci.qzz.io/n1/hls/<slug>/index.m3u8 | head -1
-curl -sI https://video.roci.qzz.io/n1/hls/<slug>/seg_0000.ts | head -1
+# 清单（看头部几行即可）
+curl -s https://video.roci.qzz.io/n1/hls/<slug>/index.m3u8 | head -5
 
-# Range 必须真的支持（拖动进度条依赖它）
+# 单段用 Range：既能确认 206，也不会有副作用
 curl -s -o /dev/null -w '%{http_code} %{size_download}\n' \
   -H 'Range: bytes=0-1023' https://video.roci.qzz.io/n1/hls/<slug>/seg_0000.ts   # 期望 206 1024
+
+# 批量核对每段真实大小（只取 1 字节，读 Content-Range 尾部的总大小）
+curl -s -o /dev/null -D - -H 'Range: bytes=0-0' \
+  https://video.roci.qzz.io/n1/hls/<slug>/seg_0000.ts | grep -i content-range
 ```
+
+**⚠️ 绝对不要用 HEAD 批量扫分片**：2026-12-07 用 HEAD 校验 950 段，结果 171 段被写成
+0 字节缓存（`serveSegment` 对 HEAD 也 `cache.put`），播到就报错。Worker 现已对 HEAD 返回
+`Cache-Control: no-store` + `x-hls-cache: HEAD`，但仍应统一用 Range GET。
 
 放在账号 B 的片（人间交差点 / 我们不要相爱了 / 深圳现场）必须单独确认**中继走通了**——
 A 桶里没有、却能返回 200，才算链路正确。
+
+#### 缓存脏了怎么办
+
+Worker 自己的 `caches.default` 键里带 `__ck=<CACHE_VERSION>`。边缘缓存（`CF-Cache-Status`）
+无法用现有 token purge（`/zones/{id}/purge_cache` 返回 `10000 Authentication error`），
+所以**要整体作废 Worker 缓存，就改 `CACHE_VERSION` 再 `deploy2.py`**：
+
+```js
+var CACHE_VERSION = "4";   // 改这一行，部署即全部失效，下次回源
+```
+
+代价是全局冷缓存（各片首次播放要回源 R2，R2 出流量免费）。只影响 Worker 缓存，
+浏览器里已缓存的段仍要靠 m3u8 里升 `?v=N` 才会换。
 
 #### 注意事项
 
@@ -579,6 +599,8 @@ var ORIGINS = [
 | 12 | 想用原生 `<track>` 救字幕 | 字体变成系统黑体 | Chrome `::cue` 不支持 `@font-face` | 不要依赖 `::cue` 保字体 |
 | 13 | 用 `transform` / `z-index` 治字幕消失 | 对 H.264 有效，对 HEVC 无效 | overlay plane 不受 CSS 影响 | 从编码层面解决（转 H.264） |
 | 14 | 逐段转码 | 3 小时，且要手工重建索引 | 段数多、启动开销大 | 从整片 mp4 一次转 |
+| 15 | 用 HEAD 批量校验分片大小 | 校验完部分分片变成 0 字节，播到就报错 | `serveSegment` 对 HEAD 也执行 `cache.put`，把空 body 存成该 URL 的缓存（immutable 一年） | **校验只用 `Range: bytes=0-0` 的 GET**；Worker 已在 HEAD 路径返回 `no-store`（`x-hls-cache: HEAD`） |
+| 16 | 换了存储但清单里分片仍是不带 `?v` 的裸名 | 用户听到旧故障音，但桶里文件是好的 | 分片 URL 没变，浏览器/边缘缓存里的旧坏副本仍在 immutable 有效期内 | 内容出过问题的段必须在 m3u8 里升 `?v=N`，只换存储不改 URL 等于没修 |
 
 ---
 

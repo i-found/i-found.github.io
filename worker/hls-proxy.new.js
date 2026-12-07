@@ -25,7 +25,7 @@
   ];
   var SEG_CACHE = "public, max-age=31536000, immutable, no-transform";
   var SWR_ROOM = 86400;
-  var CACHE_VERSION = "3";
+  var CACHE_VERSION = "4";
   var VOD_CACHE = "public, max-age=604800, immutable, no-transform";
   var MANIFEST_CC = "public, max-age=86400, immutable, no-transform";
   var RETRY_TIMEOUTS = [6e3, 9e3, 12e3];
@@ -138,6 +138,7 @@
       if (cip) target += (url.search ? "&" : "?") + "cip=" + encodeURIComponent(cip);
     }
     const hasRange = request.headers.has("range");
+    if (request.method === "HEAD") return passthrough(event, request, target, false, route);
     if (isSegment && !hasRange) return serveSegment(event, url, target, request, route);
     if (isList && !hasRange) return serveManifest(event, url, target, request, route);
     if (isText && !hasRange) return serveSWR(event, url, target, request, 3600, route);
@@ -240,6 +241,7 @@
   async function passthrough(event, request, target, hasRange, route) {
     const { upstream, cleanup } = await fetchUpstream(event, target, request, hasRange, route);
     if (cleanup) event.waitUntil(cleanup());
+    if (request.method === "HEAD") return shaped(upstream, "HEAD", "no-store");
     return shaped(upstream, "BYPASS");
   }
   __name(passthrough, "passthrough");
