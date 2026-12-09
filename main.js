@@ -685,7 +685,7 @@ mePlayer43({
 })
 
 /* 《First Love》KIM CHAEWON 翻唱版：主页卡片的音乐用 5.4MB 的 mp3，
-   详情里的 MV 是 50MB mp4（点了才加载，见 index.html 的 homeMv）。
+   那个 50MB 的 mp4 只在全屏当动态壁纸放（见 index.html 的 MV_WALLPAPER）。
    歌词数据在 js/first-love-lrc.js，必须在本文件之前加载。 */
 mePlayer44({
   theme: 'mini',

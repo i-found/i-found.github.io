@@ -66,6 +66,10 @@
   本地文件放仓库里但被 `.gitignore` 排除）。
 - MV 视频：R2 账号 B 的桶（key `mv/<名字>.mp4`），经 `https://video.roci.qzz.io/n1/mv/<名字>.mp4` 播放；
   上传用 `D:\_hls\migrate_r2_b.py` 的 `put()`，务必先 `-c copy -movflags +faststart` 重封装。
+- 《First Love》这类带 MV 的卡片，**MV 只作全屏动态壁纸**：在 `index.html` 的 `MV_WALLPAPER` 里登记
+  （`isMv:true`），点封面的全屏按钮进屏保后由 `screensaverVideo` 静音循环播放，并按正在响的 `<audio>`
+  对齐进度（`syncMvWallpaper`）。**不要在详情页里另插一个 `<video>`**——详情小图永远是静态封面。
+  歌词走 `js/first-love-lrc.js` → `js/detail-lyric.js` 的 LRC 字典，只认正在出声的 audio。
 - 新增卡片后要跑 `python _stamp_version.py` 补 `?v=`，并升 `index.html` 的 `siteVersion`。
 | `D:\_hls\up2.ps1` | 分片并发上传到 instabox（历史备用） |
 
