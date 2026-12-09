@@ -141,7 +141,7 @@
     <script type="text/javascript" src="js/SmoothScroll.js?v=dc3721b7"></script>
     <link rel="stylesheet" href="./dist/meplayer.css?v=94312007">
     <link rel="stylesheet" href="main.css?v=4f4913e9">
-    <link rel="stylesheet" href="index.css?v=47e081e0">
+    <link rel="stylesheet" href="index.css?v=c8d76df9">
     <link rel="stylesheet" href="css/todo.css?v=4880652f">
     <link rel="stylesheet" type="text/css"media="screen and (max-width:1080px)"href="tinyScreen.css?v=c084b703" />
     <link rel="icon" href="./img/ico.png?v=c6aeb3b5" type="image/x-icon">
@@ -161,12 +161,19 @@
 				<button type="button" class="home-detail-zoom" id="homeDetailZoom" aria-label="全屏观看动态壁纸" title="全屏观看">
 					<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
 				</button>
-				<div class="container1 detail-player-wrap" data-detail-index="0" hidden><div class="detailMusic0"></div></div><div class="container1 detail-player-wrap" data-detail-index="1" hidden><div class="detailMusic1"></div></div><div class="container1 detail-player-wrap" data-detail-index="2" hidden><div class="detailMusic2"></div></div><div class="container1 detail-player-wrap" data-detail-index="3" hidden><div class="detailMusic3"></div></div><div class="container1 detail-player-wrap" data-detail-index="4" hidden><div class="detailMusic4"></div></div><div class="container1 detail-player-wrap" data-detail-index="5" hidden><div class="detailMusic5"></div></div><div class="container1 detail-player-wrap" data-detail-index="6" hidden><div class="detailMusic6"></div></div><div class="container1 detail-player-wrap" data-detail-index="7" hidden><div class="detailMusic7"></div></div><div class="container1 detail-player-wrap" data-detail-index="8" hidden><div class="detailMusic8"></div></div><div class="container1 detail-player-wrap" data-detail-index="9" hidden><div class="detailMusic9"></div></div><div class="container1 detail-player-wrap" data-detail-index="10" hidden><div class="detailMusic10"></div></div><div class="container1 detail-player-wrap" data-detail-index="11" hidden><div class="detailMusic11"></div></div><div class="container1 detail-player-wrap" data-detail-index="12" hidden><div class="detailMusic12"></div></div><div class="container1 detail-player-wrap" data-detail-index="13" hidden><div class="detailMusic13"></div></div><div class="container1 detail-player-wrap" data-detail-index="14" hidden><div class="detailMusic14"></div></div><div class="container1 detail-player-wrap" data-detail-index="15" hidden><div class="detailMusic15"></div></div><div class="container1 detail-player-wrap" data-detail-index="16" hidden><div class="detailMusic16"></div></div><div class="container1 detail-player-wrap" data-detail-index="17" hidden><div class="detailMusic17"></div></div><div class="container1 detail-player-wrap" data-detail-index="18" hidden><div class="detailMusic18"></div></div><div class="container1 detail-player-wrap" data-detail-index="19" hidden><div class="detailMusic19"></div></div><div class="container1 detail-player-wrap" data-detail-index="20" hidden><div class="detailMusic20"></div></div>
+				<div class="container1 detail-player-wrap" data-detail-index="0" hidden><div class="detailMusic0"></div></div><div class="container1 detail-player-wrap" data-detail-index="1" hidden><div class="detailMusic1"></div></div><div class="container1 detail-player-wrap" data-detail-index="2" hidden><div class="detailMusic2"></div></div><div class="container1 detail-player-wrap" data-detail-index="3" hidden><div class="detailMusic3"></div></div><div class="container1 detail-player-wrap" data-detail-index="4" hidden><div class="detailMusic4"></div></div><div class="container1 detail-player-wrap" data-detail-index="5" hidden><div class="detailMusic5"></div></div><div class="container1 detail-player-wrap" data-detail-index="6" hidden><div class="detailMusic6"></div></div><div class="container1 detail-player-wrap" data-detail-index="7" hidden><div class="detailMusic7"></div></div><div class="container1 detail-player-wrap" data-detail-index="8" hidden><div class="detailMusic8"></div></div><div class="container1 detail-player-wrap" data-detail-index="9" hidden><div class="detailMusic9"></div></div><div class="container1 detail-player-wrap" data-detail-index="10" hidden><div class="detailMusic10"></div></div><div class="container1 detail-player-wrap" data-detail-index="11" hidden><div class="detailMusic11"></div></div><div class="container1 detail-player-wrap" data-detail-index="12" hidden><div class="detailMusic12"></div></div><div class="container1 detail-player-wrap" data-detail-index="13" hidden><div class="detailMusic13"></div></div><div class="container1 detail-player-wrap" data-detail-index="14" hidden><div class="detailMusic14"></div></div><div class="container1 detail-player-wrap" data-detail-index="15" hidden><div class="detailMusic15"></div></div><div class="container1 detail-player-wrap" data-detail-index="16" hidden><div class="detailMusic16"></div></div><div class="container1 detail-player-wrap" data-detail-index="17" hidden><div class="detailMusic17"></div></div><div class="container1 detail-player-wrap" data-detail-index="18" hidden><div class="detailMusic18"></div></div><div class="container1 detail-player-wrap" data-detail-index="19" hidden><div class="detailMusic19"></div></div><div class="container1 detail-player-wrap" data-detail-index="20" hidden><div class="detailMusic20"></div></div><div class="container1 detail-player-wrap" data-detail-index="21" hidden><div class="detailMusic21"></div></div>
 			</div>
 			<div class="home-detail-text">
 				<h3 id="homeDetailTitle"></h3>
 				<p class="home-meta" id="homeDetailMeta"></p>
 				<p class="home-detail-intro" id="homeDetailIntro"></p>
+				<!-- 只有《First Love》这张卡会显示：MV 直链在 R2，preload=none，点了播放才开始下 -->
+				<div class="home-mv" id="homeMv" hidden>
+					<video id="homeMvVideo" class="home-mv-video" controls playsinline preload="none"
+						poster="./img/covers/first-love-cover.jpg?v=df6ff7e6"
+						src="https://video.roci.qzz.io/n1/mv/first-love.mp4"></video>
+					<ol class="home-mv-lyric" id="homeMvLyric"></ol>
+				</div>
 				<a class="home-play" id="homeDetailPlay" href="#">回到卡片 →</a>
 			</div>
 		</section>
@@ -194,7 +201,7 @@
       </a>
 
       <!-- 站点版本号：每次推送 +1，刷新后看这里就能确定是不是最新版本 -->
-      <span class="site-version" id="siteVersion">V1.11.86</span>
+      <span class="site-version" id="siteVersion">V1.11.87</span>
 
       <ul>
         <li><a class="buttom first" href="https://i-found.github.io/">首页</a></li>
@@ -788,6 +795,26 @@
 
 </div>
 
+<div class="bookmark3 new2">
+  <!-- 音乐播放插件 -->
+    <div class="container1">
+      <div class="music42"></div>
+    </div>
+
+  <a  class="bookmark-content" href="#">
+    <div class="in-img">
+      <img src="./img/covers/first-love-cover.jpg?v=df6ff7e6" alt="">
+    </div>
+
+    <div class="in-text">
+      <p>First Love</p>
+      <span>KIM CHAEWON · <time datetime="2026-12-09">2026/12/09</time></span>
+
+    </div>
+  </a>
+
+</div>
+
 <!-- 到这里第四行 -->
 
 
@@ -936,7 +963,9 @@
 
 <!-- 音乐播放插件的js,要放在内容的后面才能生效 -->
     <script src="./dist/meplayer.min.js?v=e94135f0"></script>
-    <script src="main.js?v=f2d767c0"></script>
+    <!-- 歌词数据必须先于 main.js 加载：播放器与详情页歌词都读它 -->
+    <script src="js/first-love-lrc.js?v=5dd10ad3"></script>
+    <script src="main.js?v=a15d4bcd"></script>
     <!-- 介绍页卡片的随机壁纸池（只给首帧图 + 全屏视频用） -->
     <script src="js/home-wallpapers.js?v=322c59b7"></script>
     <!-- 拼音搜索：tianmao / tm 也能搜到「天猫」 -->
@@ -974,7 +1003,8 @@ var homeIntros=[
 "音阙诗听出品、李佳思演唱的中英双语歌，歌里一面是仰望星空，一面是“只能是我出现在你眼中”的陪伴约定，2017 年发行。",
 "陈奕迅的粤语代表作，林夕以富士山作比：喜欢一个人就像看一座搬不走的山，副歌那句“谁能凭爱意要富士山私有”写的是爱而不得时，学会把占有换成欣赏。收录在 2006 年专辑《What's Going On...?》中。",
 "徐良作词作曲、与好友小凌合唱的作品，2011 年收录在首张个人专辑《不良少年》中。男生唱“我喜欢坏坏的女友”，女生唱“明明是为你才会改变”，一唱一和写的都是少年时代那种别扭的爱——嘴上装作不在乎，心里其实全是对方。",
-"于文文为电影《前任3：再见前任》创作并演唱的插曲，唐恬作词，郑楠编曲。写分手时把最后一份体面留给彼此：不纠缠、不诋毁，好好告别。2017 年 12 月 25 日发行，随电影成为当年传唱度最高的伤感情歌之一。"
+"于文文为电影《前任3：再见前任》创作并演唱的插曲，唐恬作词，郑楠编曲。写分手时把最后一份体面留给彼此：不纠缠、不诋毁，好好告别。2017 年 12 月 25 日发行，随电影成为当年传唱度最高的伤感情歌之一。",
+"宇多田ヒカル 1999 年的代表作，也是日剧《魔女的条件》主题曲，收在同名专辑《First Love》里——那张专辑至今仍是日本销量最高的一张。这里放的是 KIM CHAEWON 的翻唱 MV：日语原词不变，副歌那句「You are always gonna be my love」照原样唱下来。卡片上点播放听的是音频，详情里可以看完整的 MV。"
 ];
 var homeCards=[];
 document.querySelectorAll(".in-text").forEach(function(t,idx){
@@ -1091,9 +1121,56 @@ pre.onload=function(){
 };
 pre.src=target;
 }
+/* ---- 《First Love》的 MV：只有这张卡的详情页里有视频 ----
+   卡片上播放的是 5.4MB 的 mp3，MV 是 50MB 的 mp4（preload=none，点了播放才请求）。
+   歌词来自 js/first-love-lrc.js，时间轴按视频进度高亮。 */
+var MV_INDEX=21;
+var mvBox=document.getElementById("homeMv");
+var mvVideo=document.getElementById("homeMvVideo");
+var mvLyricEl=document.getElementById("homeMvLyric");
+var mvLines=window.FIRST_LOVE_LYRIC||[];
+var mvLastIdx=-1;
+if(mvLyricEl&&mvLines.length){
+mvLyricEl.innerHTML=mvLines.map(function(l){ return "<li>"+l[1]+"</li>"; }).join("");
+}
+function mvSyncLyric(){
+if(!mvVideo||!mvLyricEl||!mvLines.length) return;
+var t=mvVideo.currentTime, i=-1;
+for(var k=0;k<mvLines.length;k++){ if(t>=mvLines[k][0]) i=k; else break; }
+if(i===mvLastIdx) return;
+mvLastIdx=i;
+var items=mvLyricEl.children;
+for(var j=0;j<items.length;j++) items[j].classList.toggle("on",j===i);
+if(i>=0&&items[i]) mvLyricEl.scrollTop=Math.max(0,items[i].offsetTop-mvLyricEl.clientHeight/2+items[i].offsetHeight/2);
+}
+function resetMv(){
+if(!mvVideo) return;
+try{ mvVideo.pause(); }catch(e){}
+try{ mvVideo.currentTime=0; }catch(e){}
+mvLastIdx=-1;
+if(mvLyricEl){ mvLyricEl.scrollTop=0; for(var i=0;i<mvLyricEl.children.length;i++) mvLyricEl.children[i].classList.remove("on"); }
+}
+function syncMvPanel(key){
+if(!mvBox) return;
+var on=(key===MV_INDEX);
+mvBox.hidden=!on;
+if(!on) resetMv();
+}
+if(mvVideo){
+mvVideo.addEventListener("timeupdate",mvSyncLyric);
+/* 视频与音频不并存：哪一个开始播，就把另一个停掉 */
+mvVideo.addEventListener("play",function(){
+document.querySelectorAll("audio").forEach(function(a){ if(!a.paused) a.pause(); });
+setTimeout(function(){ if(window.syncPlayersBySrc) window.syncPlayersBySrc(); },30);
+});
+document.addEventListener("play",function(ev){
+if(ev.target&&ev.target.tagName==="AUDIO"&&!mvVideo.paused) mvVideo.pause();
+},true);
+}
 function openHome(key){
 var c=homeCards[key]; if(!c) return;
-hwCur=window.nextHomeWallpaper?window.nextHomeWallpaper():null;
+/* MV 卡片不参与柯基壁纸池：详情里放的是它自己的视频，再叠一层随机壁纸只会打架 */
+hwCur=(key===MV_INDEX)?null:(window.nextHomeWallpaper?window.nextHomeWallpaper():null);
 document.getElementById("homeDetailCover").alt=c.title;
 document.getElementById("homeDetailTitle").textContent=c.title;
 document.getElementById("homeDetailMeta").textContent=c.singer+" · "+c.date;
@@ -1104,6 +1181,7 @@ setDetailCover(c);
 if(coverWrap) coverWrap.classList.toggle("has-wallpaper",!!hwCur);
 document.body.classList.add("home-detail-open");
 showDetailPlayer(key);
+syncMvPanel(key);
 detail.hidden=false;
 scrollBelowNav(detail);
 setTimeout(syncPlayersBySrc,0);
@@ -1436,7 +1514,7 @@ zoomBtn.addEventListener("click",function(ev){
   openScreensaver();
 });
 }
-function closeHome(){  resetPlayRing(); document.body.classList.remove("home-detail-open"); detail.hidden=true; window.scrollTo({top:0,behavior:"smooth"}); setTimeout(syncPlayersBySrc,0); }
+function closeHome(){  resetPlayRing(); resetMv(); document.body.classList.remove("home-detail-open"); detail.hidden=true; window.scrollTo({top:0,behavior:"smooth"}); setTimeout(syncPlayersBySrc,0); }
 /* 定位动效：给目标套一圈蓝粉渐变描边，转一圈后淡出（与音乐页一致） */
 function ring(box){
   if(!box) return;

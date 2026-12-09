@@ -16,7 +16,7 @@ document.documentElement.classList.add(/[?&]id=/.test(location.search) ? 'is-pla
    用 document.write 保证它是解析期同步脚本，后面的内联脚本一定拿得到 window.Griffith。
    片源仍然用我们自己的 hls.js 挂上去（它不调 video.load()，不会把 MediaSource 拆掉）。 */
 if (document.documentElement.classList.contains('is-player') || /[?&]src=/.test(location.search)) {
-  document.write('<script src="./vendor/griffith/griffith.min.js?v=1"><\/script>');
+  document.write('<script src="./vendor/griffith/griffith.min.js?v=0a9c4ca3"><\/script>');
 }
 </script>
 <style>
@@ -385,8 +385,8 @@ video::cue{
 
 </div>
 
-<script src="./js/jquery.1.11.1.js"></script>
-<script src="./js/jquery.isotope.js"></script>
+<script src="./js/jquery.1.11.1.js?v=3c9137d8"></script>
+<script src="./js/jquery.isotope.js?v=beb03dc9"></script>
 <script src="./hls.min.js?v=edef82bd"></script>
 <script>
 /* ============================================================
@@ -443,7 +443,7 @@ const MOVIES = [
     src: 'https://video.roci.qzz.io/n1/hls/the-myth/index.m3u8?v=1',
     sub: './subs/The.Myth.2005.vtt',
     subFallback: 'https://video.roci.qzz.io/n1/The.Myth.2005.vtt',
-    poster: './img/the-myth-poster.jpg?v=0b024354'
+    poster: './img/the-myth-poster.jpg?v=0f2e7d10'
   },
   {
     id: 'april-story-1998',
@@ -454,7 +454,7 @@ const MOVIES = [
     src: 'https://video.roci.qzz.io/n1/hls/april-story/index.m3u8?v=1',
     sub: './subs/April.Story.1998.vtt',
     subFallback: 'https://video.roci.qzz.io/n1/April.Story.1998.vtt',
-    poster: './img/april-story.jpg?v=1'
+    poster: './img/april-story.jpg?v=18d650a1'
   },
   {
     id: 'bigbang-let-not-fall',
@@ -465,7 +465,7 @@ const MOVIES = [
     desc: 'BIGBANG，把心动唱成一句克制的告别。',
     src: 'https://video.roci.qzz.io/n1/hls/bigbang-let-not-fall/index.m3u8?v=1',
     sub: '',
-    poster: './img/bigbang-let-not-fall.jpg?v=1'
+    poster: './img/bigbang-let-not-fall.jpg?v=4483788b'
   },
   {
     id: 'let-not-fall-live',
@@ -476,7 +476,7 @@ const MOVIES = [
     desc: '万人合唱，把不敢说的话唱成一片海。',
     src: 'https://video.roci.qzz.io/n1/hls/let-not-fall-live/index.m3u8?v=1',
     sub: '',
-    poster: './img/let-not-fall-live.jpg?v=1'
+    poster: './img/let-not-fall-live.jpg?v=b82eb5d4'
   },
   {
     id: 'best-friend-1987',
@@ -486,7 +486,7 @@ const MOVIES = [
     desc: '两个女孩合租，闯进来一个赖着不走的摄影师。',
     src: 'https://video.roci.qzz.io/n1/hls/best-friend-1987/index.m3u8?v=4',
     sub: '',
-    poster: './img/best-friend-1987.jpg?v=2'
+    poster: './img/best-friend-1987.jpg?v=c5d5a366'
   }
 ];
 

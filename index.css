@@ -989,6 +989,14 @@ border-radius: 10px;
 .home-detail[hidden]{display:none;}
 .home-detail-cover-wrap{float:left; width:360px; height:200px; margin-right:28px; position:relative; border-radius:16px; overflow:hidden;}
 .home-detail-cover{width:100%; height:100%; object-fit:cover; display:block;}
+/* 详情页里的 MV 播放区（目前只有《First Love》这张卡用到）。
+   视频走 R2 直链 + preload=none：不点播放就一个字节都不下。 */
+.home-mv{margin:18px 0 0;}
+.home-mv[hidden]{display:none;}
+.home-mv-video{width:100%; max-width:520px; display:block; border-radius:14px; background:#000; box-shadow:0 8px 22px rgba(0,0,0,.12);}
+.home-mv-lyric{max-height:148px; overflow-y:auto; margin:10px 0 0; padding:0 2px 0 0; list-style:none; font-size:13px; line-height:1.95; color:#9A9A9A; scroll-behavior:smooth;}
+.home-mv-lyric li{transition:color .2s ease;}
+.home-mv-lyric li.on{color:#FF5252; font-weight:600;}
 /* 卡片小图只放静态首帧（.home-detail-cover），动态视频只在全屏里播，
    所以这里不再有覆盖在图片上的 video 层。 */
 /* 封面右下角的全屏按钮：通用的「点击放大」四角箭头，比双击可靠得多。

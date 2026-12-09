@@ -57,6 +57,16 @@
 | `D:\_hls\migrate_r2_b.py` | 上传到账号 B 桶（同上） |
 | `D:\_hls\remux.py` | HEVC → fMP4 无损重封装 |
 | `D:\_hls\make_m3u8.py` | 按真实段时长重建索引 |
+
+### 音乐卡片（和上面的 HLS 流程无关，别混）
+
+- 主页卡片：`index.html` 里的 `bookmark3` 块 + `main.js` 的 `mePlayerNN({target:'.musicN'})`，
+  同一首歌要成对配两条（卡片 `.musicN`、详情 `.detailMusicN`），详情按钮靠文件名去找主播放器。
+- 音频：`https://media.meimei.qzz.io/Albums/others/<名字>.mp3|m4a`（音乐桶，用 `python _r2_put.py <仓库内路径>` 上传，
+  本地文件放仓库里但被 `.gitignore` 排除）。
+- MV 视频：R2 账号 B 的桶（key `mv/<名字>.mp4`），经 `https://video.roci.qzz.io/n1/mv/<名字>.mp4` 播放；
+  上传用 `D:\_hls\migrate_r2_b.py` 的 `put()`，务必先 `-c copy -movflags +faststart` 重封装。
+- 新增卡片后要跑 `python _stamp_version.py` 补 `?v=`，并升 `index.html` 的 `siteVersion`。
 | `D:\_hls\up2.ps1` | 分片并发上传到 instabox（历史备用） |
 
 Worker 改动的正确姿势：先改 `D:\_hls\` 里的文件 → 部署 → 验证 → 再原样复制到 `worker/` 提交。

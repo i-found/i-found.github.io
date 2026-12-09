@@ -24,6 +24,8 @@ var mePlayer38 = mePlayer17;
 var mePlayer39 = mePlayer17;
 var mePlayer40 = mePlayer17;
 var mePlayer41 = mePlayer17;
+var mePlayer44 = mePlayer17;
+var mePlayer45 = mePlayer17;
 
 
 mePlayer({
@@ -679,6 +681,37 @@ mePlayer43({
       '[00:00.000]体面 - 于文文 (Kelly)\\n[00:04.820]词：唐恬\\n[00:09.650]曲：于文文\\n[00:14.470]编曲：郑楠\\n[00:19.300]和声/和声设计：于文文\\n[00:24.125]别堆砌怀念让剧情\\n[00:27.605]变得狗血\\n[00:35.488]深爱了多年又何必\\n[00:38.896]毁了经典\\n[00:44.356]都已成年不拖不欠\\n[00:50.036]浪费时间是我情愿\\n[00:55.644]像谢幕的演员\\n[00:59.042]眼看着灯光熄灭\\n[01:06.859]来不及\\n[01:07.899]再轰轰烈烈\\n[01:12.490]就保留\\n[01:13.515]告别的尊严\\n[01:18.107]我爱你不后悔\\n[01:21.659]也尊重故事结尾\\n[01:29.585]分手应该体面\\n[01:32.601]谁都不要说抱歉\\n[01:36.576]何来亏欠\\n[01:38.272]我敢给就敢心碎\\n[01:42.152]镜头前面是从前的我们\\n[01:46.658]在喝彩\\n[01:48.182]流着泪声嘶力竭\\n[01:52.062]离开也很体面\\n[01:55.183]才没辜负这些年\\n[01:59.087]爱得热烈\\n[02:00.871]认真付出的画面\\n[02:04.821]别让执念\\n[02:06.455]毁掉了昨天\\n[02:09.335]我爱过你\\n[02:11.087]利落干脆\\n[02:36.951]最熟悉的街主角却\\n[02:40.411]换了人演\\n[02:48.170]我哭到哽咽心再痛\\n[02:51.554]就当破茧\\n[02:57.114]来不及\\n[02:58.115]再轰轰烈烈\\n[03:02.626]就保留\\n[03:03.711]告别的尊严\\n[03:08.256]我爱你不后悔\\n[03:12.184]也尊重故事结尾\\n[03:19.615]分手应该体面\\n[03:22.722]谁都不要说抱歉\\n[03:26.639]何来亏欠\\n[03:28.383]我敢给就敢心碎\\n[03:32.215]镜头前面是从前的我们\\n[03:36.840]在喝彩\\n[03:38.423]流着泪声嘶力竭\\n[03:42.135]离开也很体面\\n[03:45.143]才没辜负这些年\\n[03:49.151]爱得热烈\\n[03:50.879]认真付出的画面\\n[03:54.816]别让执念\\n[03:56.519]毁掉了昨天\\n[03:59.502]我爱过你\\n[04:01.158]利落干脆\\n[04:05.486]再见\\n[04:06.974]不负遇见'
   },
   target: '.detailMusic20',
+  autoplay: false
+})
+
+/* 《First Love》KIM CHAEWON 翻唱版：主页卡片的音乐用 5.4MB 的 mp3，
+   详情里的 MV 是 50MB mp4（点了才加载，见 index.html 的 homeMv）。
+   歌词数据在 js/first-love-lrc.js，必须在本文件之前加载。 */
+mePlayer44({
+  theme: 'mini',
+  music: {
+    src: 'https://media.meimei.qzz.io/Albums/others/SF%20Klan%20-%20First%20Love.mp3',
+    title: 'First Love',
+    author: 'KIM CHAEWON',
+    loop: true,
+    cover: './img/covers/first-love-cover.jpg',
+    lrc: (window.FIRST_LOVE_LRC || '')
+  },
+  target: '.music42',
+  autoplay: false
+})
+
+mePlayer45({
+  theme: 'mini',
+  music: {
+    src: 'https://media.meimei.qzz.io/Albums/others/SF%20Klan%20-%20First%20Love.mp3',
+    title: 'First Love',
+    author: 'KIM CHAEWON',
+    loop: true,
+    cover: './img/covers/first-love-cover.jpg',
+    lrc: (window.FIRST_LOVE_LRC || '')
+  },
+  target: '.detailMusic21',
   autoplay: false
 })
 
